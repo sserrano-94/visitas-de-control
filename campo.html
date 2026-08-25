@@ -17,6 +17,130 @@
 
     <div class="stats-semana" id="fichaCampo"></div>
 
+    <h2>Punteo del campo — casetero y equipo de riego</h2>
+    <div class="card" id="cardEval">
+      <!-- La agrícola y el campo NO se escriben: vienen de la ficha. -->
+      <div class="eval-cabecera" id="evalCabecera"></div>
+
+      <p class="subtitle" id="evalAviso" style="margin:0 0 12px 0;"></p>
+
+      <div class="form-row">
+        <div>
+          <label for="eFecha">Fecha</label>
+          <input type="date" id="eFecha" />
+        </div>
+        <div>
+          <label for="eCasetero">Casetero / encargado</label>
+          <input type="text" id="eCasetero" placeholder="Nombre del casetero" />
+        </div>
+      </div>
+
+      <h3 class="eval-sub">Casetero</h3>
+      <div class="form-row">
+        <div>
+          <label for="eEvalCasetero">Evaluación casetero</label>
+          <select id="eEvalCasetero">
+            <option value="">Sin evaluar</option>
+            <option>Bueno</option><option>Regular</option><option>Malo</option>
+          </select>
+        </div>
+        <div style="flex:2 1 320px;">
+          <label for="eComCasetero">Comentario corto del casetero</label>
+          <input type="text" id="eComCasetero" list="ejemplosComentario" placeholder="buena disposición; cuesta coordinar…" />
+        </div>
+      </div>
+
+      <h3 class="eval-sub">Cómo responde el campo</h3>
+      <div class="form-row">
+        <div>
+          <label for="eRespuesta">Respuesta del campo</label>
+          <select id="eRespuesta">
+            <option value="">Sin evaluar</option>
+            <option>Buena</option><option>Media</option><option>Mala</option>
+          </select>
+        </div>
+        <div>
+          <label for="eDisposicion">Disposición para visitas</label>
+          <select id="eDisposicion">
+            <option value="">Sin evaluar</option>
+            <option>Buena</option><option>Media</option><option>Mala</option>
+          </select>
+        </div>
+        <div>
+          <label for="eMediciones">Comportamiento en mediciones</label>
+          <select id="eMediciones">
+            <option value="">Sin evaluar</option>
+            <option>Buena</option><option>Media</option><option>Mala</option>
+          </select>
+        </div>
+      </div>
+
+      <h3 class="eval-sub">Equipo de riego</h3>
+      <div class="form-row">
+        <div>
+          <label for="eRiego">Estado equipo de riego</label>
+          <select id="eRiego">
+            <option value="">Sin evaluar</option>
+            <option>Bien</option><option>Medio bien</option><option>Medio mal</option><option>Mal</option>
+          </select>
+        </div>
+        <div style="flex:2 1 320px;">
+          <label for="eComRiego">Comentario corto equipo de riego</label>
+          <input type="text" id="eComRiego" list="ejemplosComentario" placeholder="equipos operativos; mantenciones pendientes…" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div style="flex:1 1 100%;">
+          <label for="eObservacion">Observación general</label>
+          <textarea id="eObservacion" rows="3" placeholder="Lo que haya que dejar dicho de este campo…"></textarea>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button id="btnGuardarEval">Guardar punteo</button>
+        <button type="button" class="secondary" id="btnLimpiarEval">Limpiar</button>
+      </div>
+
+      <datalist id="ejemplosComentario">
+        <option value="buena disposición"></option>
+        <option value="cuesta coordinar"></option>
+        <option value="facilita mediciones"></option>
+        <option value="mantenciones pendientes"></option>
+        <option value="equipos operativos"></option>
+        <option value="fallas recurrentes"></option>
+        <option value="requiere seguimiento"></option>
+      </datalist>
+
+      <details class="criterios">
+        <summary>Ver los criterios de evaluación</summary>
+        <table class="tabla-criterios">
+          <thead><tr><th>Ítem</th><th>Clasificación</th><th>Criterio breve</th></tr></thead>
+          <tbody>
+            <tr><td rowspan="3">Casetero</td><td>Bueno</td><td>Colabora, conoce los equipos, entrega información y facilita las revisiones.</td></tr>
+            <tr><td>Regular</td><td>Colabora, pero presenta algunas dificultades de conocimiento, información o seguimiento.</td></tr>
+            <tr><td>Malo</td><td>Baja colaboración, poco conocimiento o dificultad para realizar las revisiones.</td></tr>
+            <tr><td rowspan="3">Respuesta del campo</td><td>Buena</td><td>Responden consultas y gestionan observaciones o mantenciones.</td></tr>
+            <tr><td>Media</td><td>Existe respuesta, pero con demoras o poco seguimiento.</td></tr>
+            <tr><td>Mala</td><td>Poca respuesta o las observaciones se mantienen sin gestión.</td></tr>
+            <tr><td rowspan="3">Disposición para visitas</td><td>Buena</td><td>Coordinación fácil, personal disponible y acceso sin inconvenientes.</td></tr>
+            <tr><td>Media</td><td>Se puede visitar, pero existen dificultades de coordinación.</td></tr>
+            <tr><td>Mala</td><td>Visitas difíciles de coordinar o poca disponibilidad del personal.</td></tr>
+            <tr><td rowspan="3">Comportamiento en mediciones</td><td>Buena</td><td>Facilitan sectores, equipos y condiciones necesarias para medir.</td></tr>
+            <tr><td>Media</td><td>Se realizan mediciones, pero con algunas dificultades.</td></tr>
+            <tr><td>Mala</td><td>Frecuentemente no existen condiciones o apoyo para realizar mediciones.</td></tr>
+            <tr><td rowspan="4">Equipo de riego</td><td>Bien</td><td>Equipos operativos y mantenidos, sin problemas relevantes.</td></tr>
+            <tr><td>Medio bien</td><td>Operativo, con detalles menores o mantenciones puntuales pendientes.</td></tr>
+            <tr><td>Medio mal</td><td>Funciona, pero presenta varias deficiencias o mantenciones importantes pendientes.</td></tr>
+            <tr><td>Mal</td><td>Problemas recurrentes, equipos deficientes o mantenciones relevantes sin realizar.</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </div>
+
+    <h2 id="tituloEvalPrevias" style="display:none;">Punteos anteriores</h2>
+    <div id="evalPrevias"></div>
+
     <h2>Agregar anotación</h2>
     <div class="card" id="cardNueva">
       <div class="form-row">
@@ -89,10 +213,48 @@
     const campoId = new URLSearchParams(location.search).get('id');
     let campo = null;
     let notas = [];
+    let evaluaciones = [];
     let esAjeno = false;
 
+    // Los campos del punteo, en el mismo orden de la tabla que usa Sergio.
+    const CAMPOS_EVAL = [
+      ['casetero', 'eCasetero', 'Casetero / encargado'],
+      ['eval_casetero', 'eEvalCasetero', 'Evaluación casetero'],
+      ['comentario_casetero', 'eComCasetero', 'Comentario del casetero'],
+      ['respuesta_campo', 'eRespuesta', 'Respuesta del campo'],
+      ['disposicion_visitas', 'eDisposicion', 'Disposición para visitas'],
+      ['comportamiento_mediciones', 'eMediciones', 'Comportamiento en mediciones'],
+      ['estado_riego', 'eRiego', 'Estado equipo de riego'],
+      ['comentario_riego', 'eComRiego', 'Comentario equipo de riego'],
+      ['observacion_general', 'eObservacion', 'Observación general'],
+    ];
+    // Sólo estas son notas (las otras son texto libre).
+    const NOTAS_EVAL = ['eval_casetero', 'respuesta_campo', 'disposicion_visitas', 'comportamiento_mediciones', 'estado_riego'];
+
+    // Verde / ámbar / naranjo / rojo según qué tan bien está.
+    function nivelClase(v) {
+      switch (v) {
+        case 'Bueno': case 'Buena': case 'Bien': return 'eval-ok';
+        case 'Regular': case 'Media': case 'Medio bien': return 'eval-medio';
+        case 'Medio mal': return 'eval-flojo';
+        case 'Malo': case 'Mala': case 'Mal': return 'eval-malo';
+        default: return 'eval-nada';
+      }
+    }
+    function chipNivel(v) {
+      if (!v) return '<span class="eval-tag eval-nada">sin evaluar</span>';
+      return `<span class="eval-tag ${nivelClase(v)}">${escapeHtml(v)}</span>`;
+    }
+
     document.getElementById('nFecha').value = toISODate(new Date());
+    document.getElementById('eFecha').value = toISODate(new Date());
     document.getElementById('btnGuardarNota').addEventListener('click', guardarNota);
+    document.getElementById('btnGuardarEval').addEventListener('click', guardarEval);
+    document.getElementById('btnLimpiarEval').addEventListener('click', () => {
+      for (const [, id] of CAMPOS_EVAL) document.getElementById(id).value = '';
+      document.getElementById('eFecha').value = toISODate(new Date());
+      document.getElementById('evalAviso').textContent = 'Formulario en blanco.';
+    });
     document.getElementById('fTema').addEventListener('change', pintarBitacora);
     document.getElementById('fTexto').addEventListener('input', pintarBitacora);
 
@@ -144,8 +306,139 @@
       if (esAjeno) {
         document.getElementById('cardNueva').innerHTML =
           '<p class="subtitle">Este campo no está a tu cargo: no puedes agregar anotaciones, y solo ves las que hayas escrito tú. La bitácora completa la ven el supervisor a cargo y los administradores.</p>';
+        document.getElementById('cardEval').innerHTML =
+          '<p class="subtitle">Este campo no está a tu cargo: no puedes hacerle el punteo. Lo hacen el supervisor a cargo y los administradores.</p>';
+      } else {
+        // La cabecera del punteo viene lista: agrícola y campo NO se escriben.
+        document.getElementById('evalCabecera').innerHTML = `
+          <div class="eval-dato"><span class="eval-lbl">Agrícola</span><strong>${escapeHtml(campo.cliente || '—')}</strong></div>
+          <div class="eval-dato"><span class="eval-lbl">Campo</span><strong>${escapeHtml(campo.nombre)}</strong></div>
+          <div class="eval-dato"><span class="eval-lbl">Comuna</span><strong>${escapeHtml(campo.comuna || '—')}</strong></div>
+          <div class="eval-dato"><span class="eval-lbl">Supervisor</span><strong>${escapeHtml(campo.profiles?.nombre_completo || '—')}</strong></div>`;
       }
       return true;
+    }
+
+    // ---------------------------------------------------------------
+    // Punteo (evaluaciones)
+    // ---------------------------------------------------------------
+    async function cargarEvaluaciones() {
+      const { data, error } = await sb.from('evaluaciones')
+        .select('id, fecha, autor_id, casetero, eval_casetero, comentario_casetero, respuesta_campo, disposicion_visitas, comportamiento_mediciones, estado_riego, comentario_riego, observacion_general, created_at, profiles(nombre_completo)')
+        .eq('campo_id', campoId)
+        .order('fecha', { ascending: false });
+      if (error) { mostrar('error', 'No se pudo cargar el punteo: ' + error.message); evaluaciones = []; return; }
+      evaluaciones = (data || []).sort((a, b) =>
+        (b.fecha || '').localeCompare(a.fecha || '') || String(b.created_at).localeCompare(String(a.created_at))
+      );
+      if (!esAjeno) precargarUltima();
+      pintarEvaluaciones();
+    }
+
+    // Se copia el punteo anterior para que el supervisor sólo cambie lo que
+    // cambió, en vez de volver a llenar las 9 casillas cada vez.
+    function precargarUltima() {
+      const aviso = document.getElementById('evalAviso');
+      const ultima = evaluaciones[0];
+      if (!ultima) {
+        aviso.textContent = 'Es el primer punteo de este campo.';
+        return;
+      }
+      for (const [col, id] of CAMPOS_EVAL) {
+        document.getElementById(id).value = ultima[col] || '';
+      }
+      aviso.innerHTML = `Vienen copiados los valores del punteo del <strong>${escapeHtml(ultima.fecha)}</strong>. Cambia sólo lo que haya cambiado y guarda: se agrega uno nuevo, el anterior no se pierde.`;
+    }
+
+    async function guardarEval() {
+      const valores = {};
+      for (const [col, id] of CAMPOS_EVAL) {
+        const v = document.getElementById(id).value.trim();
+        valores[col] = v || null;
+      }
+      if (!NOTAS_EVAL.some((k) => valores[k])) {
+        mostrar('error', 'Pon al menos una evaluación (casetero, respuesta, disposición, mediciones o riego) antes de guardar.');
+        return;
+      }
+      const fila = {
+        campo_id: campoId,
+        autor_id: profile.id,
+        fecha: document.getElementById('eFecha').value || toISODate(new Date()),
+        ...valores,
+      };
+      const btn = document.getElementById('btnGuardarEval');
+      btn.disabled = true;
+      const { error } = await sb.from('evaluaciones').insert(fila);
+      btn.disabled = false;
+      if (error) { mostrar('error', 'No se pudo guardar el punteo: ' + error.message); return; }
+      mostrar('ok', 'Punteo guardado.');
+      await cargarEvaluaciones();
+    }
+
+    async function borrarEval(id) {
+      if (!confirm('¿Borrar este punteo? No se puede recuperar.')) return;
+      const { error } = await sb.from('evaluaciones').delete().eq('id', id);
+      if (error) { mostrar('error', 'No se pudo borrar: ' + error.message); return; }
+      mostrar('ok', 'Punteo borrado.');
+      await cargarEvaluaciones();
+    }
+
+    function pintarEvaluaciones() {
+      const cont = document.getElementById('evalPrevias');
+      const tit = document.getElementById('tituloEvalPrevias');
+      cont.innerHTML = '';
+      tit.style.display = evaluaciones.length ? '' : 'none';
+
+      evaluaciones.forEach((ev, i) => {
+        const anterior = evaluaciones[i + 1]; // el siguiente en la lista es más viejo
+        const div = document.createElement('div');
+        div.className = 'nota';
+
+        const cab = document.createElement('div');
+        cab.className = 'nota-cab';
+        cab.innerHTML = `
+          <span class="nota-fecha">${escapeHtml(ev.fecha)}</span>
+          ${i === 0 ? '<span class="tag-cerca">el más reciente</span>' : ''}
+          ${ev.casetero ? `<span class="tag-tema">casetero: ${escapeHtml(ev.casetero)}</span>` : ''}
+          <span class="nota-autor">${escapeHtml(ev.profiles?.nombre_completo || '')}</span>`;
+        div.appendChild(cab);
+
+        const grid = document.createElement('div');
+        grid.className = 'eval-grid';
+        grid.innerHTML = NOTAS_EVAL.map((col) => {
+          const etiqueta = CAMPOS_EVAL.find((c) => c[0] === col)[2];
+          // Si cambió respecto al punteo anterior se avisa con una flecha.
+          const antes = anterior ? anterior[col] : null;
+          const cambio = anterior && antes !== ev[col]
+            ? `<span class="eval-cambio">antes: ${escapeHtml(antes || 'sin evaluar')}</span>` : '';
+          return `<div class="eval-dato"><span class="eval-lbl">${escapeHtml(etiqueta)}</span>${chipNivel(ev[col])}${cambio}</div>`;
+        }).join('');
+        div.appendChild(grid);
+
+        const textos = [
+          ['Comentario del casetero', ev.comentario_casetero],
+          ['Comentario equipo de riego', ev.comentario_riego],
+          ['Observación general', ev.observacion_general],
+        ].filter(([, v]) => v);
+        for (const [k, v] of textos) {
+          const p = document.createElement('p');
+          p.className = 'nota-texto';
+          p.innerHTML = `<span class="eval-lbl">${escapeHtml(k)}:</span> `;
+          p.appendChild(document.createTextNode(v));
+          div.appendChild(p);
+        }
+
+        if (esAdmin || ev.autor_id === profile.id) {
+          const acc = document.createElement('div');
+          acc.className = 'nota-acciones';
+          const bd = document.createElement('button');
+          bd.type = 'button'; bd.className = 'secondary'; bd.textContent = 'Borrar';
+          bd.addEventListener('click', () => borrarEval(ev.id));
+          acc.appendChild(bd);
+          div.appendChild(acc);
+        }
+        cont.appendChild(div);
+      });
     }
 
     async function cargarNotas() {
@@ -295,7 +588,10 @@
       }
     }
 
-    if (await cargarCampo()) await cargarNotas();
+    if (await cargarCampo()) {
+      await cargarEvaluaciones();
+      await cargarNotas();
+    }
   </script>
 </body>
 </html>

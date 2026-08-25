@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Punteo por campo — Control de Visitas</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="topbar" id="topbar"></div>
+  <main>
+    <h1 id="titulo">Punteo por campo</h1>
+    <p class="subtitle">Evaluación de casetero y equipo de riego. Se muestra el punteo más reciente de cada campo.</p>
+
+    <div class="card">
+      <div class="form-row">
+        <div id="boxSup" style="display:none;">
+          <label for="fSupervisor">Supervisor</label>
+          <select id="fSupervisor"></select>
+        </div>
+        <div>
+          <label for="fBuscar">Buscar</label>
+          <input type="text" id="fBuscar" placeholder="Campo, agrícola, casetero…" />
+        </div>
+        <div>
+          <label for="fEstado">Mostrar</label>
+          <select id="fEstado">
+            <option value="todos">Todos los campos</option>
+            <option value="evaluados">Sólo los que ya tienen punteo</option>
+            <option value="faltan">Sólo los que faltan por evaluar</option>
+            <option value="alerta">Sólo los que están mal o medio mal</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="msg"></div>
+
+    <div class="stats-semana" id="resumen"></div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+      <button class="secondary" id="btnCsv">Descargar Excel (CSV)</button>
+      <button class="secondary" id="btnImprimir">Imprimir / guardar PDF</button>
+    </div>
+
+    <div class="tabla-scroll">
+      <table class="tabla-eval" id="tabla">
+        <thead>
+          <tr>
+            <th>Agrícola</th>
+            <th>Campo</th>
+            <th>Fecha punteo</th>
+            <th>Casetero / encargado</th>
+            <th>Evaluación casetero</th>
+            <th>Comentario corto del casetero</th>
+            <th>Respuesta del campo</th>
+            <th>Disposición para visitas</th>
+            <th>Comportamiento en mediciones</th>
+            <th>Estado equipo de riego</th>
+            <th>Comentario corto equipo de riego</th>
+            <th>Observación general</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { sb } from './js/supabaseClient.js';
+    import { requireAuth, getProfile } from './js/auth.js';
+    import { renderTopbar } from './js/nav.js';
+    import { escapeHtml } from './js/helpers.js';
+
+    const session = await requireAuth('login.html');
+    if (!session) throw new Error('no-session');
+    const profile = await getProfile();
+    renderTopbar(profile, '');
+    const esAdmin = profile.rol === 'admin';
+
+    let supervisores = [];
+    let campos = [];
+    let ultimaPorCampo = {};   // campo_id -> evaluación más reciente
+    let supervisorId = esAdmin ? 'TODOS' : profile.id;
+
+    // Las 5 notas del punteo, con su etiqueta.
+    const NOTAS = [
+      ['eval_casetero', 'Evaluación casetero'],
+      ['respuesta_campo', 'Respuesta del campo'],
+      ['disposicion_visitas', 'Disposición para visitas'],
+      ['comportamiento_mediciones', 'Comportamiento en mediciones'],
+      ['estado_riego', 'Estado equipo de riego'],
+    ];
+    const MALOS = new Set(['Malo', 'Mala', 'Mal', 'Medio mal']);
+
+    function nivelClase(v) {
+      switch (v) {
+        case 'Bueno': case 'Buena': case 'Bien': return 'eval-ok';
+        case 'Regular': case 'Media': case 'Medio bien': return 'eval-medio';
+        case 'Medio mal': return 'eval-flojo';
+        case 'Malo': case 'Mala': case 'Mal': return 'eval-malo';
+        default: return 'eval-nada';
+      }
+    }
+    function chip(v) {
+      if (!v) return '<span class="eval-tag eval-nada">—</span>';
+      return `<span class="eval-tag ${nivelClase(v)}">${escapeHtml(v)}</span>`;
+    }
+
+    function mostrar(tipo, texto) {
+      document.getElementById('msg').innerHTML =
+        `<div class="msg msg-${tipo === 'error' ? 'error' : 'ok'}">${escapeHtml(texto)}</div>`;
+    }
+
+    function nombreSupervisor() {
+      if (!esAdmin) return profile.nombre_completo;
+      if (supervisorId === 'TODOS') return 'todos los supervisores';
+      return supervisores.find((s) => s.id === supervisorId)?.nombre_completo || '';
+    }
+
+    document.getElementById('fBuscar').addEventListener('input', pintar);
+    document.getElementById('fEstado').addEventListener('change', pintar);
+    document.getElementById('btnCsv').addEventListener('click', descargarCsv);
+    document.getElementById('btnImprimir').addEventListener('click', () => window.print());
+
+    async function cargarSupervisores() {
+      const { data, error } = await sb.from('profiles').select('id, nombre_completo')
+        .eq('activo', true).eq('rol', 'supervisor').order('nombre_completo');
+      if (error) { mostrar('error', 'No se pudieron cargar los supervisores: ' + error.message); return; }
+      supervisores = data || [];
+      if (!esAdmin) return;
+      document.getElementById('boxSup').style.display = '';
+      const sel = document.getElementById('fSupervisor');
+      sel.innerHTML = '<option value="TODOS">Todos los supervisores</option>'
+        + supervisores.map((s) => `<option value="${s.id}">${escapeHtml(s.nombre_completo)}</option>`).join('');
+      sel.value = supervisorId;
+      sel.addEventListener('change', () => { supervisorId = sel.value; cargar(); });
+    }
+
+    async function cargar() {
+      document.getElementById('msg').innerHTML = '';
+      document.getElementById('titulo').textContent = esAdmin && supervisorId !== 'TODOS'
+        ? `Punteo por campo — ${nombreSupervisor()}`
+        : 'Punteo por campo';
+
+      let q = sb.from('campos')
+        .select('id, nombre, cliente, comuna, supervisor_habitual_id, profiles(nombre_completo)')
+        .eq('activo', true);
+      if (supervisorId !== 'TODOS') q = q.eq('supervisor_habitual_id', supervisorId);
+      q = q.order('cliente').order('nombre');
+
+      const [rCampos, rEval] = await Promise.all([
+        q,
+        sb.from('evaluaciones')
+          .select('campo_id, fecha, casetero, eval_casetero, comentario_casetero, respuesta_campo, disposicion_visitas, comportamiento_mediciones, estado_riego, comentario_riego, observacion_general, created_at')
+          .order('fecha', { ascending: false }),
+      ]);
+      if (rCampos.error) { mostrar('error', 'No se pudieron cargar los campos: ' + rCampos.error.message); return; }
+      campos = rCampos.data || [];
+
+      // Se guarda sólo la evaluación más reciente de cada campo.
+      ultimaPorCampo = {};
+      for (const e of rEval.data || []) {
+        const previa = ultimaPorCampo[e.campo_id];
+        const masNueva = !previa
+          || (e.fecha || '') > (previa.fecha || '')
+          || ((e.fecha || '') === (previa.fecha || '') && String(e.created_at) > String(previa.created_at));
+        if (masNueva) ultimaPorCampo[e.campo_id] = e;
+      }
+      pintar();
+    }
+
+    function filtrados() {
+      const t = document.getElementById('fBuscar').value.trim().toLowerCase();
+      const estado = document.getElementById('fEstado').value;
+      return campos.filter((c) => {
+        const ev = ultimaPorCampo[c.id];
+        if (estado === 'evaluados' && !ev) return false;
+        if (estado === 'faltan' && ev) return false;
+        if (estado === 'alerta' && !(ev && NOTAS.some(([k]) => MALOS.has(ev[k])))) return false;
+        if (!t) return true;
+        return (c.nombre || '').toLowerCase().includes(t)
+          || (c.cliente || '').toLowerCase().includes(t)
+          || (c.comuna || '').toLowerCase().includes(t)
+          || (ev?.casetero || '').toLowerCase().includes(t);
+      });
+    }
+
+    function pintarResumen(lista) {
+      const conEval = lista.filter((c) => ultimaPorCampo[c.id]);
+      const alerta = conEval.filter((c) => NOTAS.some(([k]) => MALOS.has(ultimaPorCampo[c.id][k])));
+      const riegoMal = conEval.filter((c) => MALOS.has(ultimaPorCampo[c.id].estado_riego));
+      const caseteroMal = conEval.filter((c) => ['Malo', 'Regular'].includes(ultimaPorCampo[c.id].eval_casetero));
+      document.getElementById('resumen').innerHTML = `
+        <div class="stat-sup" style="background:#374151;"><div class="n">${lista.length}</div><div class="lbl">campos en la lista</div></div>
+        <div class="stat-sup" style="background:#2e6b28;"><div class="n">${conEval.length}</div><div class="lbl">con punteo hecho</div></div>
+        <div class="stat-sup" style="background:#78818b;"><div class="n">${lista.length - conEval.length}</div><div class="lbl">faltan por evaluar</div></div>
+        <div class="stat-sup" style="background:#a32b21;"><div class="n">${alerta.length}</div><div class="lbl">con algo mal o medio mal</div></div>
+        <div class="stat-sup" style="background:#9a5215;"><div class="n">${riegoMal.length}</div><div class="lbl">riego mal / medio mal</div></div>
+        <div class="stat-sup" style="background:#8a6d10;"><div class="n">${caseteroMal.length}</div><div class="lbl">casetero regular o malo</div></div>`;
+    }
+
+    function pintar() {
+      const lista = filtrados();
+      pintarResumen(lista);
+      const tb = document.querySelector('#tabla tbody');
+      tb.innerHTML = '';
+      if (!lista.length) {
+        tb.innerHTML = '<tr><td colspan="12">No hay campos con ese filtro.</td></tr>';
+        return;
+      }
+      for (const c of lista) {
+        const ev = ultimaPorCampo[c.id];
+        const tr = document.createElement('tr');
+        const txt = (v) => v
+          ? `<td class="corta" title="${escapeHtml(v)}">${escapeHtml(v)}</td>`
+          : '<td class="sin-eval">—</td>';
+        tr.innerHTML = `
+          <td class="corta" title="${escapeHtml(c.cliente || '')}">${escapeHtml(c.cliente || '—')}</td>
+          <td class="corta" title="${escapeHtml(c.nombre)}"><a href="campo.html?id=${c.id}"><strong>${escapeHtml(c.nombre)}</strong></a></td>
+          <td>${ev ? escapeHtml(ev.fecha) : '<span class="sin-eval">sin punteo</span>'}</td>
+          ${txt(ev?.casetero)}
+          <td>${chip(ev?.eval_casetero)}</td>
+          ${txt(ev?.comentario_casetero)}
+          <td>${chip(ev?.respuesta_campo)}</td>
+          <td>${chip(ev?.disposicion_visitas)}</td>
+          <td>${chip(ev?.comportamiento_mediciones)}</td>
+          <td>${chip(ev?.estado_riego)}</td>
+          ${txt(ev?.comentario_riego)}
+          ${txt(ev?.observacion_general)}`;
+        tb.appendChild(tr);
+      }
+    }
+
+    function descargarCsv() {
+      const lista = filtrados();
+      const cab = ['Agricola', 'Campo', 'Comuna', 'Supervisor', 'Fecha punteo', 'Casetero / encargado',
+        'Evaluacion casetero', 'Comentario corto del casetero', 'Respuesta del campo',
+        'Disposicion para visitas', 'Comportamiento en mediciones', 'Estado equipo de riego',
+        'Comentario corto equipo de riego', 'Observacion general'];
+      const esc = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
+      const filas = lista.map((c) => {
+        const e = ultimaPorCampo[c.id] || {};
+        return [c.cliente, c.nombre, c.comuna, c.profiles?.nombre_completo, e.fecha, e.casetero,
+          e.eval_casetero, e.comentario_casetero, e.respuesta_campo, e.disposicion_visitas,
+          e.comportamiento_mediciones, e.estado_riego, e.comentario_riego, e.observacion_general]
+          .map(esc).join(';');
+      });
+      // El BOM al principio es para que Excel en español abra bien los acentos.
+      const csv = '﻿' + [cab.map(esc).join(';'), ...filas].join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `punteo-campos-${nombreSupervisor().replaceAll(' ', '-').toLowerCase()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      mostrar('ok', 'Se descargó el archivo. Ábrelo con Excel.');
+    }
+
+    await cargarSupervisores();
+    await cargar();
+  </script>
+</body>
+</html>
