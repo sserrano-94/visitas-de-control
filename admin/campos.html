@@ -23,11 +23,11 @@
     <div class="tabla-scroll">
       <table id="tabla" class="tabla-fija">
         <colgroup>
-          <col style="width:20%" /><col style="width:17%" /><col style="width:14%" /><col style="width:13%" />
-          <col style="width:7%" /><col style="width:8%" /><col style="width:15%" /><col style="width:6%" />
+          <col style="width:23%" /><col style="width:19%" /><col style="width:10%" /><col style="width:14%" />
+          <col style="width:7%" /><col style="width:6%" /><col style="width:15%" /><col style="width:6%" />
         </colgroup>
         <thead>
-          <tr><th>Campo</th><th>Cliente / Agrícola</th><th>Zona</th><th>Comuna</th><th class="num">Ha</th><th class="num">Meta/mes</th><th>Supervisor habitual</th><th></th></tr>
+          <tr><th>Campo</th><th>Cliente / Agrícola</th><th>Zona</th><th>Comuna</th><th class="num">Ha</th><th class="num">Meta</th><th>Supervisor habitual</th><th></th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -57,10 +57,10 @@
             <label for="zona">Zona</label>
             <select id="zona">
               <option value="">Sin definir</option>
-              <option>Zona Centro Norte</option>
-              <option>Zona Centro</option>
-              <option>Zona Centro Sur</option>
-              <option>Zona Sur</option>
+              <option value="Zona Centro Norte">Centro Norte</option>
+              <option value="Zona Centro">Centro</option>
+              <option value="Zona Centro Sur">Centro Sur</option>
+              <option value="Zona Sur">Sur</option>
             </select>
           </div>
           <div>
@@ -107,6 +107,15 @@
 
     let supervisores = [];
     let campos = [];
+
+    // En la base la zona se guarda como "Zona Centro Sur"; en la tabla se
+    // muestra sólo "Centro Sur" para que la columna ocupe menos espacio.
+    function zonaCorta(z) {
+      return (z || '').replace(/^\s*zona\s+/i, '');
+    }
+
+    const ICONO_EDITAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    const ICONO_ARCHIVAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v12h16V8"/><path d="M10 12h4"/></svg>';
 
     async function cargarSupervisores() {
       const { data, error } = await sb.from('profiles').select('id, nombre_completo').eq('activo', true).order('nombre_completo');
@@ -164,15 +173,16 @@
       }
       for (const c of filas) {
         const tr = document.createElement('tr');
+        // El title deja ver el nombre completo cuando la columna lo corta.
         tr.innerHTML = `
-          <td><strong>${escapeHtml(c.nombre)}</strong></td>
-          <td>${escapeHtml(c.cliente || '')}</td>
-          <td>${escapeHtml(c.zona || '')}</td>
-          <td>${escapeHtml(c.comuna || '')}</td>
-          <td>${c.superficie_ha ?? ''}</td>
-          <td class="col-meta"></td>
+          <td title="${escapeHtml(c.nombre)}"><strong>${escapeHtml(c.nombre)}</strong></td>
+          <td title="${escapeHtml(c.cliente || '')}">${escapeHtml(c.cliente || '')}</td>
+          <td title="${escapeHtml(c.zona || '')}">${escapeHtml(zonaCorta(c.zona))}</td>
+          <td title="${escapeHtml(c.comuna || '')}">${escapeHtml(c.comuna || '')}</td>
+          <td class="num">${c.superficie_ha ?? ''}</td>
+          <td class="col-meta num"></td>
           <td></td>
-          <td></td>`;
+          <td class="acciones-celda"></td>`;
 
         // Meta mensual editable inline
         const tdMeta = tr.children[5];
@@ -195,13 +205,18 @@
         // Acciones
         const tdAcciones = tr.children[7];
         const btnEditar = document.createElement('button');
-        btnEditar.className = 'small';
-        btnEditar.textContent = 'Editar';
+        btnEditar.type = 'button';
+        btnEditar.className = 'icon-btn';
+        btnEditar.title = `Editar ${c.nombre}`;
+        btnEditar.setAttribute('aria-label', `Editar ${c.nombre}`);
+        btnEditar.innerHTML = ICONO_EDITAR;
         btnEditar.addEventListener('click', () => editar(c));
         const btnDesactivar = document.createElement('button');
-        btnDesactivar.className = 'small secondary';
-        btnDesactivar.style.marginLeft = '6px';
-        btnDesactivar.textContent = 'Desactivar';
+        btnDesactivar.type = 'button';
+        btnDesactivar.className = 'icon-btn peligro';
+        btnDesactivar.title = `Desactivar ${c.nombre}`;
+        btnDesactivar.setAttribute('aria-label', `Desactivar ${c.nombre}`);
+        btnDesactivar.innerHTML = ICONO_ARCHIVAR;
         btnDesactivar.addEventListener('click', () => desactivar(c.id));
         tdAcciones.appendChild(btnEditar);
         tdAcciones.appendChild(btnDesactivar);
