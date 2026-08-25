@@ -212,6 +212,7 @@ footer.hint {
   font-size: 0.82rem;
   margin-top: 30px;
 }
+
 /* ---- Modal (usado para "Agregar / Editar campo") ---- */
 .modal-overlay {
   display: none;
@@ -255,6 +256,7 @@ select.inline-edit, input.inline-edit {
   font-size: 0.85rem;
 }
 td.col-meta input.inline-edit { width: 62px; }
+
 /* ---- Planificador: filtro por supervisor, resumen y calendario semanal ---- */
 .filtro-sup-row {
   display: flex;
@@ -374,6 +376,14 @@ td.col-meta input.inline-edit { width: 62px; }
 }
 .chip button.chip-lapiz { font-size: 0.62rem; }
 .chip button.chip-x:hover, .chip button.chip-lapiz:hover { background: rgba(255,255,255,0.45); }
+
+@media (max-width: 900px) {
+  .calendario { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .calendario { grid-template-columns: 1fr; }
+}
+
 /* ---- Historial: calendario mensual con puntos de colores por supervisor ---- */
 .calendario-mes {
   display: grid;
@@ -419,6 +429,7 @@ td.col-meta input.inline-edit { width: 62px; }
   .dia-mes { min-height: 48px; padding: 4px; }
   .dia-mes .num { font-size: 0.72rem; }
 }
+
 /* ---- Grupos de campos (se visitan juntos) ---- */
 .tag-grupo {
   background: #e8f0fe;
@@ -457,6 +468,52 @@ td.col-meta input.inline-edit { width: 62px; }
   margin-bottom: 4px;
   line-height: 1.25;
 }
+
+/* ---- Plantilla mensual ---- */
+.tabla-scroll { overflow-x: auto; margin-bottom: 8px; }
+.tabla-scroll table { min-width: 900px; }
+td.celda-plan {
+  font-size: 0.74rem;
+  line-height: 1.2;
+  vertical-align: top;
+  min-width: 130px;
+}
+td.celda-plan.con-visita { background: #eaf1fb; }
+td.celda-ausente {
+  background: #f3f4f6;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-style: italic;
+  text-align: center;
+}
+#tablaRutas td { vertical-align: top; }
+#tablaRutas select, #tablaRutas input { font-size: 0.82rem; }
+.aus-lista { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.aus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #eef7ee;
+  color: #2f6b34;
+  border: 1px solid #cfe4d0;
+  border-radius: 14px;
+  padding: 3px 6px 3px 10px;
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+.aus-chip button.aus-x {
+  all: unset;
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  line-height: 15px;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(47, 107, 52, 0.15);
+  color: #2f6b34;
+  font-size: 0.8rem;
+}
+.aus-chip button.aus-x:hover { background: rgba(47, 107, 52, 0.32); }
 
 /* ---- Historial: la semana día por día ---- */
 .dia-bloque {
@@ -534,4 +591,20 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-sizing: border-box;
+}
+
+/* ---- Tablas de ancho fijo: las columnas calzan siempre en el mismo lugar,
+       aunque el contenido cambie o la tabla venga partida en varios bloques ---- */
+.tabla-fija {
+  table-layout: fixed;
+  min-width: 940px;   /* en el teléfono se desliza de lado en vez de apretarse */
+}
+.tabla-fija th, .tabla-fija td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.tabla-fija th.num, .tabla-fija td.num { text-align: center; }
+.tabla-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
