@@ -255,7 +255,15 @@ select.inline-edit, input.inline-edit {
   padding: 4px 6px;
   font-size: 0.85rem;
 }
-td.col-meta input.inline-edit { width: 62px; }
+/* La meta del mes es un número de 1 o 2 dígitos: no necesita ocupar más. */
+td.col-meta input.inline-edit {
+  width: 46px;
+  min-width: 0;
+  padding: 4px 2px;
+  text-align: center;
+}
+/* El selector de supervisor dentro de la tabla no debe forzar el ancho. */
+td select.inline-edit { min-width: 0; width: 100%; }
 
 /* ---- Planificador: filtro por supervisor, resumen y calendario semanal ---- */
 .filtro-sup-row {
@@ -597,14 +605,58 @@ textarea {
        aunque el contenido cambie o la tabla venga partida en varios bloques ---- */
 .tabla-fija {
   table-layout: fixed;
-  min-width: 940px;   /* en el teléfono se desliza de lado en vez de apretarse */
+  min-width: 860px;   /* en el teléfono se desliza de lado en vez de apretarse */
+  font-size: 0.86rem;
 }
-.tabla-fija th, .tabla-fija td {
-  overflow-wrap: anywhere;
-  vertical-align: top;
+/* Los títulos sí pueden ocupar dos líneas: se leen completos. */
+.tabla-fija th {
+  white-space: normal;
+  line-height: 1.25;
+  vertical-align: bottom;
+}
+/* Las celdas van en UNA sola línea: si el nombre es largo se corta con "…" y
+   el nombre completo aparece al dejar el mouse encima (atributo title).
+   Así todas las filas miden lo mismo y las columnas calzan hacia abajo. */
+.tabla-fija td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 .tabla-fija th.num, .tabla-fija td.num { text-align: center; }
 .tabla-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* ---- Botones de acción como iconos (editar / archivar) ---- */
+.acciones-celda {
+  white-space: nowrap;
+  text-align: right;
+}
+.icon-btn {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0 0 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #5a6a7a;
+  vertical-align: middle;
+}
+.icon-btn svg { width: 15px; height: 15px; display: block; }
+.icon-btn:hover {
+  background: #eef3f8;
+  color: var(--primary);
+  border-color: #b9cbdc;
+}
+.icon-btn.peligro:hover {
+  background: #fdecea;
+  color: var(--danger);
+  border-color: #f0b8b3;
 }
