@@ -9,8 +9,18 @@
 <body>
   <div class="topbar" id="topbar"></div>
   <main>
-    <h1>Mi semana</h1>
+    <h1 id="titulo">Mi semana</h1>
     <p class="subtitle" id="subtitle"></p>
+
+    <!-- Sólo los administradores ven este selector. -->
+    <div class="card" id="cardVer" style="display:none;">
+      <div class="form-row" style="max-width:380px;">
+        <div>
+          <label for="fVer">Ver la semana de</label>
+          <select id="fVer"></select>
+        </div>
+      </div>
+    </div>
 
     <div class="week-nav">
       <button class="secondary" id="prevWeek">← Semana anterior</button>
@@ -33,9 +43,53 @@
     if (!session) throw new Error('no-session');
     const profile = await getProfile();
     renderTopbar(profile, '');
-    document.getElementById('subtitle').textContent = `Visitas asignadas a ${profile.nombre_completo}.`;
 
+    const esAdmin = profile.rol === 'admin';
+    // "viendo" es de quién se está mostrando la semana. Para un supervisor
+    // siempre es él mismo; un administrador puede cambiarlo con el selector.
+    let viendo = { id: profile.id, nombre_completo: profile.nombre_completo };
     let monday = mondayOf(new Date());
+
+    function esOtro() { return viendo.id !== profile.id; }
+
+    function pintarEncabezado() {
+      document.getElementById('titulo').textContent = esOtro()
+        ? `Semana de ${viendo.nombre_completo}`
+        : 'Mi semana';
+      document.getElementById('subtitle').textContent = esOtro()
+        ? `Así ve ${viendo.nombre_completo} su semana. Lo que marques queda guardado a su nombre.`
+        : `Visitas asignadas a ${profile.nombre_completo}.`;
+    }
+
+    async function cargarPersonas() {
+      if (!esAdmin) { pintarEncabezado(); return; }
+      const { data, error } = await sb.from('profiles')
+        .select('id, nombre_completo, rol')
+        .eq('activo', true)
+        .order('nombre_completo');
+      if (error) {
+        document.getElementById('msg').innerHTML =
+          `<div class="msg msg-error">No se pudieron cargar los supervisores: ${error.message}</div>`;
+        pintarEncabezado();
+        return;
+      }
+      const personas = data || [];
+      document.getElementById('cardVer').style.display = '';
+      const sel = document.getElementById('fVer');
+      sel.innerHTML = personas.map((p) => {
+        const etiqueta = p.id === profile.id ? `${p.nombre_completo} (yo)` : p.nombre_completo;
+        return `<option value="${p.id}">${escapeHtml(etiqueta)}</option>`;
+      }).join('');
+      sel.value = profile.id;
+      sel.addEventListener('change', () => {
+        const p = personas.find((x) => x.id === sel.value);
+        if (!p) return;
+        viendo = { id: p.id, nombre_completo: p.nombre_completo };
+        pintarEncabezado();
+        cargar();
+      });
+      pintarEncabezado();
+    }
 
     document.getElementById('prevWeek').addEventListener('click', () => { monday = addDays(monday, -7); cargar(); });
     document.getElementById('nextWeek').addEventListener('click', () => { monday = addDays(monday, 7); cargar(); });
@@ -49,13 +103,13 @@
       const { data, error } = await sb
         .from('visitas')
         .select('id, fecha_planificada, fecha_realizada, estado, notas, campos(nombre, zona, superficie_ha, meta_mensual)')
-        .eq('supervisor_id', profile.id)
+        .eq('supervisor_id', viendo.id)
         .gte('fecha_planificada', toISODate(monday))
         .lte('fecha_planificada', toISODate(friday))
         .order('fecha_planificada', { ascending: true });
 
       if (error) {
-        msg.innerHTML = `<div class="msg msg-error">Error cargando tus visitas: ${error.message}</div>`;
+        msg.innerHTML = `<div class="msg msg-error">Error cargando las visitas: ${error.message}</div>`;
         return;
       }
 
@@ -131,6 +185,7 @@
       cargar();
     }
 
+    await cargarPersonas();
     cargar();
   </script>
 </body>
