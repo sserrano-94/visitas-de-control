@@ -105,8 +105,8 @@
         ? (supervisorId === 'TODOS' ? 'Campos de todos los supervisores' : `Campos de ${nombreSupervisor()}`)
         : 'Mis campos';
       document.getElementById('subtitle').textContent = esAdmin
-        ? 'Elige un supervisor y cópiale o mándale su lista de campos. Aprieta el nombre de un campo para ver su bitácora.'
-        : `Los campos que tienes a cargo, ${profile.nombre_completo}. Aprieta el nombre de un campo para ver y escribir su bitácora.`;
+        ? 'Elige un supervisor y cópiale o mándale su lista de campos.'
+        : `Los campos que tienes a cargo, ${profile.nombre_completo}.`;
 
       const hoy = new Date();
       const inicioMes = toISODate(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
@@ -210,10 +210,17 @@
           h.innerHTML = `${escapeHtml(k)} <span class="subtitle" style="font-weight:normal;font-size:0.82rem;">· ${grupos[k].length} campo(s) · ${nHa.toLocaleString('es-CL')} ha</span>`;
           bloque.appendChild(h);
         }
+        // El mismo colgroup en todos los bloques: así las columnas calzan de un
+        // grupo a otro y la página se lee como una sola tabla ordenada.
         const tabla = document.createElement('table');
-        tabla.innerHTML = `<thead><tr>
-          <th>Campo</th><th>Agrícola</th><th>Comuna</th><th>Hectáreas</th>
-          <th>Visitas al mes</th><th>Hechas este mes</th><th>Bitácora</th><th>Ruta</th></tr></thead><tbody></tbody>`;
+        tabla.className = 'tabla-fija';
+        tabla.innerHTML = `<colgroup>
+            <col style="width:22%" /><col style="width:16%" /><col style="width:13%" /><col style="width:9%" />
+            <col style="width:9%" /><col style="width:11%" /><col style="width:12%" /><col style="width:8%" />
+          </colgroup>
+          <thead><tr>
+          <th>Campo</th><th>Agrícola</th><th>Comuna</th><th class="num">Hectáreas</th>
+          <th class="num">Visitas al mes</th><th class="num">Hechas este mes</th><th>Bitácora</th><th>Ruta</th></tr></thead><tbody></tbody>`;
         const tb = tabla.querySelector('tbody');
         for (const c of grupos[k]) {
           const hechas = hechoPorCampo[c.id] || 0;
@@ -225,14 +232,17 @@
             <td><a href="campo.html?id=${c.id}"><strong>${escapeHtml(c.nombre)}</strong></a>${c.grupos_campos ? ` <span class="tag-${c.grupos_campos.tipo === 'fijo' ? 'grupo' : 'cerca'}">${escapeHtml(c.grupos_campos.nombre)}</span>` : ''}</td>
             <td>${escapeHtml(c.cliente || '')}</td>
             <td>${escapeHtml(c.comuna || '')}</td>
-            <td>${c.superficie_ha ? Number(c.superficie_ha).toLocaleString('es-CL') : '—'}</td>
-            <td>${meta || '—'}</td>
-            <td>${hechas}${meta && hechas < meta ? ` <span class="tag-atrasado">falta ${meta - hechas}</span>` : ''}</td>
+            <td class="num">${c.superficie_ha ? Number(c.superficie_ha).toLocaleString('es-CL') : '—'}</td>
+            <td class="num">${meta || '—'}</td>
+            <td class="num">${hechas}${meta && hechas < meta ? ` <span class="tag-atrasado">falta ${meta - hechas}</span>` : ''}</td>
             <td>${bit.ultima ? `<span class="sub-campos">${escapeHtml(bit.ultima)}</span>` : '<span class="sub-campos">sin anotaciones</span>'}${bit.pendientes ? ` <span class="tag-atrasado">${bit.pendientes} pend.</span>` : ''}</td>
             <td><span class="sub-campos">${escapeHtml(ruta?.nombre || 'sin ruta')}</span></td>`;
           tb.appendChild(tr);
         }
-        bloque.appendChild(tabla);
+        const scroll = document.createElement('div');
+        scroll.className = 'tabla-scroll';
+        scroll.appendChild(tabla);
+        bloque.appendChild(scroll);
         cont.appendChild(bloque);
       }
     }
