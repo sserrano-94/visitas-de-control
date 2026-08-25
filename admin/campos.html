@@ -20,12 +20,18 @@
       <div><input type="text" id="buscar" placeholder="Buscar por campo, cliente, zona o comuna…" /></div>
     </div>
 
-    <table id="tabla">
-      <thead>
-        <tr><th>Campo</th><th>Cliente / Agrícola</th><th>Zona</th><th>Comuna</th><th>Ha</th><th>Meta/mes</th><th>Supervisor habitual</th><th></th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+    <div class="tabla-scroll">
+      <table id="tabla" class="tabla-fija">
+        <colgroup>
+          <col style="width:20%" /><col style="width:17%" /><col style="width:14%" /><col style="width:13%" />
+          <col style="width:7%" /><col style="width:8%" /><col style="width:15%" /><col style="width:6%" />
+        </colgroup>
+        <thead>
+          <tr><th>Campo</th><th>Cliente / Agrícola</th><th>Zona</th><th>Comuna</th><th class="num">Ha</th><th class="num">Meta/mes</th><th>Supervisor habitual</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </main>
 
   <!-- Modal Agregar / Editar campo -->
