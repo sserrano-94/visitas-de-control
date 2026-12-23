@@ -1,4 +1,4 @@
-import { sb } from './supabaseClient.js';
+import { sb } from './supabaseClient.js?v=20261223';
 
 // Redirige a login si no hay sesión. `loginPath` es la ruta relativa
 // a login.html desde la página que llama (por eso cada página la pasa).

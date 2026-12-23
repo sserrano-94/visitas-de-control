@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Hoja de la semana — Operaciones Baumsystem</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=20261223" />
 <style>
   /* ---------- La hoja: se ve en pantalla igual que impresa ---------- */
   .hoja {
@@ -121,10 +121,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js';
-    import { requireAuth, getProfile } from './auth.js';
-    import { renderTopbar } from './nav.js';
-    import { mondayOf, addDays, toISODate, nombreDia, escapeHtml, supervisorClase } from './helpers.js';
+    import { sb } from './supabaseClient.js?v=20261223';
+    import { requireAuth, getProfile } from './auth.js?v=20261223';
+    import { renderTopbar } from './nav.js?v=20261223';
+    import { mondayOf, addDays, toISODate, nombreDia, escapeHtml, supervisorClase } from './helpers.js?v=20261223';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');

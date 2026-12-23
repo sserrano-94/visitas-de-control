@@ -1,4 +1,4 @@
-import { logout } from './auth.js';
+import { logout } from './auth.js?v=20261223';
 
 // Todos los archivos viven en la misma carpeta, así que los links son directos.
 //

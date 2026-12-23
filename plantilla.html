@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Plantilla mensual — Control de Visitas</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=20261223" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -65,10 +65,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js';
-    import { requireAdmin } from './auth.js';
-    import { renderTopbar } from './nav.js';
-    import { toISODate, nombreDia, supervisorClase, escapeHtml, confirmar } from './helpers.js';
+    import { sb } from './supabaseClient.js?v=20261223';
+    import { requireAdmin } from './auth.js?v=20261223';
+    import { renderTopbar } from './nav.js?v=20261223';
+    import { toISODate, nombreDia, supervisorClase, escapeHtml, confirmar } from './helpers.js?v=20261223';
 
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');

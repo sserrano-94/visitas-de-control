@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Historial — Control de Visitas</title>
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=20261223" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -65,10 +65,10 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js';
-    import { requireAuth, getProfile } from './auth.js';
-    import { renderTopbar } from './nav.js';
-    import { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } from './helpers.js';
+    import { sb } from './supabaseClient.js?v=20261223';
+    import { requireAuth, getProfile } from './auth.js?v=20261223';
+    import { renderTopbar } from './nav.js?v=20261223';
+    import { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } from './helpers.js?v=20261223';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
