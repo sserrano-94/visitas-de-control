@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Planificador semanal — Control de Visitas</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="topbar" id="topbar"></div>
+  <main>
+    <h1>Planificador semanal</h1>
+    <p class="subtitle">Arma la semana de cada supervisor. Filtra por supervisor para ver (y poder capturar/enviar) solo su semana.</p>
+
+    <div class="week-nav">
+      <button class="secondary" id="prevWeek">← Semana anterior</button>
+      <strong id="weekLabel"></strong>
+      <button class="secondary" id="nextWeek">Semana siguiente →</button>
+    </div>
+
+    <div id="msg"></div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <button class="secondary" id="btnBorrarSemana">Borrar toda la semana</button>
+      <button class="secondary" id="btnBorrarMes">Borrar el mes completo</button>
+    </div>
+
+    <div class="filtro-sup-row" id="filtroSupRow"></div>
+    <div class="stats-semana" id="statsSemana"></div>
+
+    <div class="calendario" id="calendario"></div>
+
+    <h2>Agregar visitas a la semana</h2>
+    <p class="subtitle" id="hintCandidatos">
+      Los campos sin ninguna visita este mes aparecen marcados como <span class="tag-atrasado">atrasado</span>.
+      Los <span class="tag-grupo">grupo</span> son varios campos pegados de la misma agrícola: se agendan juntos en una sola fila.
+      Los <span class="tag-cerca">cerca</span> siguen siendo campos independientes, pero al marcar uno se marcan solos los vecinos (puedes desmarcarlos).
+      En la columna Día, un ✓ significa que ese campo ya tiene visita ese día; igual lo puedes volver a agregar si quieres mandar 2 supervisores.
+    </p>
+    <div class="form-row" style="max-width:320px;">
+      <div><input type="text" id="buscar" placeholder="Buscar por campo, agrícola, zona o comuna…" /></div>
+    </div>
+    <table id="tablaCampos">
+      <thead>
+        <tr>
+          <th></th><th>Campo</th><th>Agrícola</th><th>Zona</th><th>Comuna</th><th>Meta/mes</th><th>Hecho este mes</th><th>Pendiente</th>
+          <th>Supervisor</th><th>Día</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div style="margin-top:14px;">
+      <button id="btnGuardarSeleccion">Guardar visitas seleccionadas</button>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { sb } from './supabaseClient.js';
+    import { requireAdmin } from './auth.js';
+    import { renderTopbar } from './nav.js';
+    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, supervisorClase, escapeHtml } from './helpers.js';
+
+    const profile = await requireAdmin('mi-semana.html', 'login.html');
+    if (!profile) throw new Error('no-admin');
+    renderTopbar(profile);
+
+    // Por defecto: la semana siguiente a la actual (el caso de uso más común).
+    let monday = addDays(mondayOf(new Date()), 7);
+
+    let supervisores = [];
+    let campos = [];
+    let camposPorId = {};   // id -> campo (para saber a qué grupo pertenece cada visita)
+    let hechoPorCampo = {}; // campo_id -> n visitas completadas este mes calendario
+    let fechasPorCampo = {}; // campo_id -> Set de fechas realizadas (para contar "salidas" de un grupo)
+    let planSemana = [];    // visitas ya existentes para la semana elegida
+    let filtroSupervisorId = null; // null = "Todos"
+
+    document.getElementById('prevWeek').addEventListener('click', () => { monday = addDays(monday, -7); cargarTodo(); });
+    document.getElementById('nextWeek').addEventListener('click', () => { monday = addDays(monday, 7); cargarTodo(); });
+    document.getElementById('buscar').addEventListener('input', pintarTablaCampos);
+    document.getElementById('btnGuardarSeleccion').addEventListener('click', guardarSeleccion);
+    document.getElementById('btnBorrarSemana').addEventListener('click', borrarSemana);
+    document.getElementById('btnBorrarMes').addEventListener('click', borrarMes);
+
+    async function cargarSupervisores() {
+      const { data, error } = await sb.from('profiles').select('id, nombre_completo').eq('activo', true).eq('rol', 'supervisor').order('nombre_completo');
+      if (error) { console.error(error); return; }
+      supervisores = data || [];
+      pintarFiltroSupervisores();
+    }
+
+    function pintarFiltroSupervisores() {
+      const cont = document.getElementById('filtroSupRow');
+      cont.innerHTML = '';
+      const btnTodos = document.createElement('button');
+      btnTodos.type = 'button';
+      btnTodos.className = 'filtro-sup' + (filtroSupervisorId === null ? ' activo' : '');
+      btnTodos.style.background = '#374151';
+      btnTodos.textContent = 'Todos';
+      btnTodos.addEventListener('click', () => { filtroSupervisorId = null; refrescarVista(); });
+      cont.appendChild(btnTodos);
+
+      for (const s of supervisores) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const cls = supervisorClase(s.nombre_completo);
+        btn.className = 'filtro-sup ' + cls + (filtroSupervisorId === s.id ? ' activo' : '');
+        btn.textContent = s.nombre_completo;
+        btn.addEventListener('click', () => { filtroSupervisorId = s.id; refrescarVista(); });
+        cont.appendChild(btn);
+      }
+    }
+
+    function refrescarVista() {
+      pintarFiltroSupervisores();
+      pintarStats();
+      pintarCalendario();
+      pintarTablaCampos();
+    }
+
+    async function cargarCampos() {
+      const { data, error } = await sb
+        .from('campos')
+        .select('id, nombre, zona, comuna, cliente, meta_mensual, supervisor_habitual_id, grupo_id, grupos_campos(id, nombre, tipo, notas), profiles(nombre_completo)')
+        .eq('activo', true)
+        .order('zona')
+        .order('comuna')
+        .order('nombre');
+      if (error) { console.error(error); return; }
+      campos = data || [];
+      camposPorId = {};
+      for (const c of campos) camposPorId[c.id] = c;
+    }
+
+    // Grupo "fijo" = se agenda siempre junto (una sola fila / un solo chip).
+    // Grupo "sugerido" = campos independientes que conviene visitar el mismo día.
+    function grupoDe(campo) { return campo?.grupos_campos || null; }
+    function esFijo(campo) { return grupoDe(campo)?.tipo === 'fijo'; }
+    function esSugerido(campo) { return grupoDe(campo)?.tipo === 'sugerido'; }
+
+    async function cargarHechoEsteMes() {
+      const hoy = new Date();
+      const inicioMes = toISODate(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+      const finMes = toISODate(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0));
+      const { data, error } = await sb
+        .from('visitas')
+        .select('campo_id, fecha_realizada')
+        .eq('estado', 'completada')
+        .gte('fecha_realizada', inicioMes)
+        .lte('fecha_realizada', finMes);
+      hechoPorCampo = {};
+      fechasPorCampo = {};
+      if (error) { console.error(error); return; }
+      for (const v of data || []) {
+        hechoPorCampo[v.campo_id] = (hechoPorCampo[v.campo_id] || 0) + 1;
+        if (!fechasPorCampo[v.campo_id]) fechasPorCampo[v.campo_id] = new Set();
+        if (v.fecha_realizada) fechasPorCampo[v.campo_id].add(v.fecha_realizada);
+      }
+    }
+
+    async function cargarPlanSemana() {
+      const friday = addDays(monday, 4);
+      const { data, error } = await sb
+        .from('visitas')
+        .select('id, fecha_planificada, estado, campo_id, supervisor_id, campos(nombre, zona, comuna, cliente), profiles!visitas_supervisor_id_fkey(id, nombre_completo)')
+        .gte('fecha_planificada', toISODate(monday))
+        .lte('fecha_planificada', toISODate(friday))
+        .neq('estado', 'cancelada')
+        .order('fecha_planificada');
+      if (error) { console.error(error); planSemana = []; return; }
+      planSemana = data || [];
+    }
+
+    function pintarStats() {
+      const cont = document.getElementById('statsSemana');
+      cont.innerHTML = '';
+      for (const s of supervisores) {
+        const n = planSemana.filter((v) => v.supervisor_id === s.id).length;
+        if (n === 0 && filtroSupervisorId !== null && filtroSupervisorId !== s.id) continue; // no saturar con ceros ajenos al filtro
+        const cls = supervisorClase(s.nombre_completo);
+        const div = document.createElement('div');
+        div.className = 'stat-sup ' + cls;
+        div.innerHTML = `<div class="n">${n}</div><div class="lbl">${escapeHtml(s.nombre_completo)} esta semana</div>`;
+        cont.appendChild(div);
+      }
+    }
+
+    // Junta en un solo chip las visitas de un mismo grupo fijo que caen
+    // el mismo día y con el mismo supervisor (ej. los 3 Alsacia).
+    function agruparVisitasDelDia(visitasDia) {
+      const bloques = [];
+      const porClave = {};
+      for (const v of visitasDia) {
+        const campo = camposPorId[v.campo_id];
+        const grupo = esFijo(campo) ? grupoDe(campo) : null;
+        if (!grupo) {
+          bloques.push({
+            ids: [v.id],
+            titulo: v.campos?.nombre || '',
+            detalle: v.campos?.comuna || v.campos?.zona || '',
+            supervisorId: v.supervisor_id,
+            supervisorNombre: v.profiles?.nombre_completo,
+            agricolas: [v.campos?.cliente || ''],
+            nCampos: 1,
+            campos: [v.campos?.nombre || ''],
+          });
+          continue;
+        }
+        const clave = grupo.id + '|' + v.supervisor_id;
+        if (!porClave[clave]) {
+          porClave[clave] = {
+            ids: [],
+            titulo: grupo.nombre,
+            detalle: v.campos?.comuna || v.campos?.zona || '',
+            supervisorId: v.supervisor_id,
+            supervisorNombre: v.profiles?.nombre_completo,
+            agricolas: [],
+            nCampos: 0,
+            campos: [],
+          };
+          bloques.push(porClave[clave]);
+        }
+        porClave[clave].ids.push(v.id);
+        porClave[clave].nCampos++;
+        porClave[clave].campos.push(v.campos?.nombre || '');
+        if (v.campos?.cliente) porClave[clave].agricolas.push(v.campos.cliente);
+      }
+      return bloques;
+    }
+
+    function pintarCalendario() {
+      const cont = document.getElementById('calendario');
+      cont.innerHTML = '';
+      const dias = diasHabiles(monday);
+      for (const dia of dias) {
+        const iso = toISODate(dia);
+        const visitasDia = planSemana.filter((v) =>
+          v.fecha_planificada === iso && (filtroSupervisorId === null || v.supervisor_id === filtroSupervisorId)
+        );
+        const col = document.createElement('div');
+        col.className = 'calendario-dia';
+        col.dataset.fecha = iso;
+        col.innerHTML = `<h3>${nombreDia(dia)}</h3><div class="fecha">${fechaCorta(dia)}</div>`;
+
+        // Soltar un chip arrastrado desde otro día → mueve la(s) visita(s) a este día.
+        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drop-target'); });
+        col.addEventListener('dragleave', () => col.classList.remove('drop-target'));
+        col.addEventListener('drop', (e) => {
+          e.preventDefault();
+          col.classList.remove('drop-target');
+          const payload = e.dataTransfer.getData('text/plain');
+          if (payload) moverVisitas(payload.split(','), iso);
+        });
+
+        const bloques = agruparVisitasDelDia(visitasDia);
+
+        if (bloques.length === 0) {
+          col.innerHTML += `<div class="chip-vacio">Sin visitas</div>`;
+        } else {
+          for (const b of bloques) {
+            const cls = supervisorClase(b.supervisorNombre);
+            const chip = document.createElement('div');
+            chip.className = 'chip ' + cls;
+            chip.draggable = true;
+            chip.title = b.nCampos > 1
+              ? `Grupo de ${b.nCampos} campos: ${b.campos.join(', ')}`
+              : 'Puedes arrastrarlo a otro día, o usar el lápiz para editarlo';
+            chip.addEventListener('dragstart', (e) => {
+              e.dataTransfer.setData('text/plain', b.ids.join(','));
+              e.dataTransfer.effectAllowed = 'move';
+              chip.classList.add('dragging');
+            });
+            chip.addEventListener('dragend', () => chip.classList.remove('dragging'));
+
+            const info = document.createElement('div');
+            info.className = 'chip-info';
+            const campoSpan = document.createElement('span');
+            campoSpan.className = 'chip-campo';
+            campoSpan.textContent = b.titulo;
+            if (b.nCampos > 1) {
+              const badge = document.createElement('span');
+              badge.className = 'chip-badge';
+              badge.textContent = `${b.nCampos} campos`;
+              campoSpan.appendChild(badge);
+            }
+            // La agrícola va en su propia línea, para no apretar el nombre del campo.
+            const agrSpan = document.createElement('span');
+            agrSpan.className = 'chip-agr';
+            const agricolas = [...new Set((b.agricolas || []).filter(Boolean))];
+            agrSpan.textContent = agricolas.join(' + ');
+
+            const subSpan = document.createElement('span');
+            subSpan.className = 'chip-sub';
+            subSpan.textContent = `${b.supervisorNombre || 'Sin asignar'} · ${b.detalle}`;
+
+            // Los selectores de supervisor/día quedan ocultos por defecto (chip
+            // "limpio"); el lápiz los muestra/oculta para editar.
+            const editar = document.createElement('div');
+            editar.className = 'chip-editar';
+
+            if (b.nCampos > 1) {
+              const lista = document.createElement('div');
+              lista.className = 'chip-lista';
+              lista.textContent = b.campos.join(' · ');
+              editar.appendChild(lista);
+            }
+
+            const selSupChip = document.createElement('select');
+            selSupChip.className = 'chip-sup';
+            selSupChip.innerHTML = supervisores.map((s) =>
+              `<option value="${s.id}" ${s.id === b.supervisorId ? 'selected' : ''}>${escapeHtml(s.nombre_completo)}</option>`
+            ).join('');
+            // Que abrir/usar el select no dispare el drag del chip.
+            selSupChip.addEventListener('mousedown', (e) => e.stopPropagation());
+            selSupChip.addEventListener('click', (e) => e.stopPropagation());
+            selSupChip.addEventListener('change', (e) => cambiarSupervisorVisitas(b.ids, e.target.value));
+
+            // Selector de día: forma segura de mover la visita (el arrastre con el
+            // mouse no es confiable en todos los navegadores/touchpads, este selector
+            // siempre funciona igual).
+            const selDiaChip = document.createElement('select');
+            selDiaChip.className = 'chip-dia';
+            selDiaChip.innerHTML = dias.map((d) => {
+              const diaIso = toISODate(d);
+              return `<option value="${diaIso}" ${diaIso === iso ? 'selected' : ''}>${nombreDia(d)}</option>`;
+            }).join('');
+            selDiaChip.addEventListener('mousedown', (e) => e.stopPropagation());
+            selDiaChip.addEventListener('click', (e) => e.stopPropagation());
+            selDiaChip.addEventListener('change', (e) => moverVisitas(b.ids, e.target.value));
+
+            editar.appendChild(selSupChip);
+            editar.appendChild(selDiaChip);
+
+            info.appendChild(campoSpan);
+            if (agrSpan.textContent) info.appendChild(agrSpan);
+            info.appendChild(subSpan);
+            info.appendChild(editar);
+
+            const acciones = document.createElement('div');
+            acciones.className = 'chip-acciones';
+
+            const btnLapiz = document.createElement('button');
+            btnLapiz.type = 'button';
+            btnLapiz.className = 'chip-lapiz';
+            btnLapiz.title = 'Editar supervisor / día';
+            btnLapiz.textContent = '✏️';
+            btnLapiz.addEventListener('mousedown', (e) => e.stopPropagation());
+            btnLapiz.addEventListener('click', (e) => {
+              e.stopPropagation();
+              chip.classList.toggle('editando');
+            });
+
+            const btnX = document.createElement('button');
+            btnX.type = 'button';
+            btnX.className = 'chip-x';
+            btnX.title = b.nCampos > 1 ? `Quitar las ${b.nCampos} visitas del grupo` : 'Quitar';
+            btnX.textContent = '×';
+            btnX.addEventListener('mousedown', (e) => e.stopPropagation());
+            btnX.addEventListener('click', (e) => { e.stopPropagation(); quitarVisitas(b.ids, b.titulo); });
+
+            acciones.appendChild(btnLapiz);
+            acciones.appendChild(btnX);
+
+            chip.appendChild(info);
+            chip.appendChild(acciones);
+            col.appendChild(chip);
+          }
+        }
+        cont.appendChild(col);
+      }
+    }
+
+    async function refrescar() {
+      await cargarPlanSemana();
+      pintarStats();
+      pintarCalendario();
+      pintarTablaCampos();
+    }
+
+    async function quitarVisitas(ids, titulo) {
+      const pregunta = ids.length > 1
+        ? `¿Quitar las ${ids.length} visitas del grupo "${titulo}"?`
+        : '¿Quitar esta visita planificada?';
+      if (!confirm(pregunta)) return;
+      for (const id of ids) {
+        const { error } = await sb.from('visitas').delete().eq('id', id);
+        if (error) { alert('Error: ' + error.message); return; }
+      }
+      await refrescar();
+    }
+
+    // Mover a otro día: solo cambia fecha_planificada, mantiene supervisor y campo.
+    async function moverVisitas(ids, nuevaFecha) {
+      for (const id of ids) {
+        const visita = planSemana.find((v) => v.id === id);
+        if (!visita || visita.fecha_planificada === nuevaFecha) continue;
+        const { error } = await sb.from('visitas').update({ fecha_planificada: nuevaFecha }).eq('id', id);
+        if (error) { alert('No se pudo mover la visita: ' + error.message); return; }
+      }
+      await refrescar();
+    }
+
+    // Cambiar el supervisor directo desde el chip: el chip recalcula su color solo.
+    async function cambiarSupervisorVisitas(ids, nuevoSupervisorId) {
+      for (const id of ids) {
+        const { error } = await sb.from('visitas').update({ supervisor_id: nuevoSupervisorId }).eq('id', id);
+        if (error) { alert('No se pudo cambiar el supervisor: ' + error.message); return; }
+      }
+      await refrescar();
+    }
+
+    // Borrado masivo. Se avisa siempre cuántas visitas hay y cuántas están ya
+    // completadas, porque esas son historial y no conviene perderlas.
+    async function borrarRango(desde, hasta, etiqueta) {
+      const { data, error } = await sb.from('visitas').select('id, estado')
+        .gte('fecha_planificada', desde).lte('fecha_planificada', hasta);
+      if (error) { alert('No se pudo revisar: ' + error.message); return; }
+      const filas = data || [];
+      const msg = document.getElementById('msg');
+      if (!filas.length) {
+        msg.innerHTML = `<div class="msg msg-ok">${etiqueta} no tiene visitas para borrar.</div>`;
+        return;
+      }
+      const hechas = filas.filter((v) => v.estado === 'completada').length;
+      let texto = `Vas a borrar ${filas.length} visita(s) de ${etiqueta}.`;
+      if (hechas) texto += `\n\nOJO: ${hechas} ya están marcadas como completadas y se perdería ese historial.`;
+      texto += '\n\n¿Seguro?';
+      if (!confirm(texto)) return;
+      const { error: e2 } = await sb.from('visitas').delete()
+        .gte('fecha_planificada', desde).lte('fecha_planificada', hasta);
+      if (e2) { alert('No se pudo borrar: ' + e2.message); return; }
+      msg.innerHTML = `<div class="msg msg-ok">Se borraron ${filas.length} visita(s) de ${etiqueta}.</div>`;
+      await refrescar();
+    }
+
+    function borrarSemana() {
+      const viernes = addDays(monday, 4);
+      return borrarRango(toISODate(monday), toISODate(viernes), `la ${rangoSemanaTexto(monday).toLowerCase()}`);
+    }
+
+    function borrarMes() {
+      const ref = addDays(monday, 3); // el jueves define el mes al que pertenece la semana
+      const desde = new Date(ref.getFullYear(), ref.getMonth(), 1);
+      const hasta = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
+      const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+      return borrarRango(toISODate(desde), toISODate(hasta), `${MESES[ref.getMonth()]} ${ref.getFullYear()}`);
+    }
+
+    // Arma las filas de la tabla: los grupos fijos ocupan UNA fila con todos
+    // sus campos adentro; el resto (sueltos y grupos sugeridos) va fila a fila.
+    function armarFilas(filtro) {
+      const coincide = (c) =>
+        !filtro
+        || c.nombre.toLowerCase().includes(filtro)
+        || (c.zona || '').toLowerCase().includes(filtro)
+        || (c.comuna || '').toLowerCase().includes(filtro)
+        || (c.cliente || '').toLowerCase().includes(filtro)
+        || (grupoDe(c)?.nombre || '').toLowerCase().includes(filtro);
+
+      const filas = [];
+      const gruposHechos = {};
+
+      for (const c of campos) {
+        if (esFijo(c)) {
+          const g = grupoDe(c);
+          if (gruposHechos[g.id]) continue;
+          gruposHechos[g.id] = true;
+          const miembros = campos.filter((x) => x.grupo_id === g.id);
+          if (!miembros.some(coincide)) continue;
+          filas.push({ tipo: 'grupo', grupo: g, miembros, ref: miembros[0] });
+        } else {
+          if (!coincide(c)) continue;
+          filas.push({ tipo: 'campo', grupo: esSugerido(c) ? grupoDe(c) : null, miembros: [c], ref: c });
+        }
+      }
+
+      // Métricas. Un grupo fijo se visita completo de una sola vez, así que su meta
+      // NO es la suma: es la de un solo campo (si sus campos tienen metas distintas,
+      // se toma la más exigente). Y lo "hecho" son las salidas al grupo, es decir la
+      // cantidad de días distintos en que se visitó, no la suma de visitas.
+      for (const f of filas) {
+        if (f.tipo === 'grupo') {
+          f.meta = Math.max(...f.miembros.map((c) => Number(c.meta_mensual) || 0));
+          const fechas = new Set();
+          for (const c of f.miembros) {
+            for (const d of (fechasPorCampo[c.id] || [])) fechas.add(d);
+          }
+          f.hecho = fechas.size;
+        } else {
+          f.meta = Number(f.ref.meta_mensual) || 0;
+          f.hecho = hechoPorCampo[f.ref.id] || 0;
+        }
+        f.pendiente = f.meta - f.hecho;
+        f.atrasado = f.hecho === 0 && f.meta > 0;
+      }
+
+      return filas.sort((a, b) => {
+        // Si hay un supervisor filtrado, sus campos habituales aparecen primero.
+        if (filtroSupervisorId !== null) {
+          const aEsSuyo = a.miembros.some((c) => c.supervisor_habitual_id === filtroSupervisorId);
+          const bEsSuyo = b.miembros.some((c) => c.supervisor_habitual_id === filtroSupervisorId);
+          if (aEsSuyo !== bEsSuyo) return aEsSuyo ? -1 : 1;
+        }
+        const az = a.ref.zona || '', bz = b.ref.zona || '';
+        if (az !== bz) return az.localeCompare(bz);
+        const ac = a.ref.comuna || '', bc = b.ref.comuna || '';
+        if (ac !== bc) return ac.localeCompare(bc);
+        if (a.atrasado !== b.atrasado) return a.atrasado ? -1 : 1;
+        return b.pendiente - a.pendiente;
+      });
+    }
+
+    function pintarTablaCampos() {
+      const filtro = document.getElementById('buscar').value.trim().toLowerCase();
+      const dias = diasHabiles(monday);
+
+      // Días ya usados por cada campo esta semana (puede tener más de uno:
+      // hay campos que se visitan 2 veces en la semana).
+      const diasPorCampo = {};
+      for (const v of planSemana) {
+        if (!diasPorCampo[v.campo_id]) diasPorCampo[v.campo_id] = new Set();
+        diasPorCampo[v.campo_id].add(v.fecha_planificada);
+      }
+
+      const filas = armarFilas(filtro);
+      const tbody = document.querySelector('#tablaCampos tbody');
+      tbody.innerHTML = '';
+
+      for (const f of filas) {
+        const tr = document.createElement('tr');
+        const ids = f.miembros.map((c) => c.id);
+
+        // Días ocupados: para un grupo, la unión de los de sus campos.
+        const diasUsados = new Set();
+        for (const c of f.miembros) {
+          for (const d of (diasPorCampo[c.id] || [])) diasUsados.add(d);
+        }
+        const nombresDiasUsados = dias
+          .filter((d) => diasUsados.has(toISODate(d)))
+          .map((d) => nombreDia(d).slice(0, 3))
+          .join(', ');
+
+        const esGrupo = f.tipo === 'grupo';
+        const titulo = esGrupo ? f.grupo.nombre : f.ref.nombre;
+        const etiqueta = esGrupo
+          ? ` <span class="tag-grupo">grupo · ${f.miembros.length} campos</span>`
+          : (f.grupo ? ` <span class="tag-cerca">cerca: ${escapeHtml(f.grupo.nombre)}</span>` : '');
+        const detalle = esGrupo
+          ? `<div class="sub-campos">${escapeHtml(f.miembros.map((c) => c.nombre).join(' · '))}</div>`
+          : '';
+
+        tr.innerHTML = `
+          <td><input type="checkbox" class="chkCampo" data-ids="${ids.join(',')}" ${f.grupo && !esGrupo ? `data-sug="${f.grupo.id}"` : ''} /></td>
+          <td><strong>${escapeHtml(titulo)}</strong>${f.atrasado ? ' <span class="tag-atrasado">atrasado</span>' : ''}${etiqueta}${diasUsados.size ? ` <span class="subtitle" style="font-size:0.78rem;">(ya: ${nombresDiasUsados})</span>` : ''}${detalle}</td>
+          <td>${escapeHtml(f.ref.cliente || '')}</td>
+          <td>${escapeHtml(f.ref.zona || '')}</td>
+          <td>${escapeHtml(f.ref.comuna || '')}</td>
+          <td>${f.meta}</td>
+          <td>${f.hecho}</td>
+          <td>${f.pendiente > 0 ? f.pendiente : 0}</td>
+          <td></td>
+          <td></td>`;
+
+        // Supervisor por defecto: si hay un filtro activo, se prioriza ese supervisor
+        // (para asignar rápido); si no, el supervisor habitual del campo.
+        const supervisorPorDefecto = filtroSupervisorId !== null ? filtroSupervisorId : f.ref.supervisor_habitual_id;
+
+        const tdSup = tr.children[8];
+        const selSup = document.createElement('select');
+        selSup.className = 'selSup';
+        selSup.innerHTML = '<option value="">Elegir…</option>' + supervisores.map(s =>
+          `<option value="${s.id}" ${s.id === supervisorPorDefecto ? 'selected' : ''}>${escapeHtml(s.nombre_completo)}</option>`
+        ).join('');
+        tdSup.appendChild(selSup);
+
+        // No se bloquea ningún día: se puede volver a agregar el mismo campo el mismo
+        // día (por ejemplo para mandar 2 supervisores juntos) o en otro día de la semana.
+        // Los días que ya tienen visita salen marcados con un ✓, solo como aviso.
+        const tdDia = tr.children[9];
+        const selDia = document.createElement('select');
+        selDia.className = 'selDia';
+        selDia.innerHTML = dias.map((d) => {
+          const diaIso = toISODate(d);
+          const yaTiene = diasUsados.has(diaIso);
+          return `<option value="${diaIso}">${nombreDia(d)} ${fechaCorta(d)}${yaTiene ? ' ✓' : ''}</option>`;
+        }).join('');
+        // Por comodidad queda elegido el primer día que aún no tiene visita de este campo.
+        const primerLibre = dias.findIndex((d) => !diasUsados.has(toISODate(d)));
+        selDia.selectedIndex = primerLibre === -1 ? 0 : primerLibre;
+        tdDia.appendChild(selDia);
+
+        tbody.appendChild(tr);
+      }
+
+      // Campos "cerca" (grupos sugeridos, ej. Garcés): al marcar uno se marcan
+      // solos sus vecinos, con el mismo día y supervisor. Se pueden desmarcar.
+      tbody.querySelectorAll('.chkCampo[data-sug]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          if (!chk.checked) return;
+          const tr = chk.closest('tr');
+          const dia = tr.querySelector('.selDia').value;
+          const sup = tr.querySelector('.selSup').value;
+          const vecinos = tbody.querySelectorAll(`.chkCampo[data-sug="${chk.dataset.sug}"]`);
+          let agregados = 0;
+          vecinos.forEach((otro) => {
+            if (otro === chk || otro.checked) return;
+            const trOtro = otro.closest('tr');
+            const selDiaOtro = trOtro.querySelector('.selDia');
+            const opcion = Array.from(selDiaOtro.options).find((o) => o.value === dia);
+            if (opcion) selDiaOtro.value = dia;
+            if (sup) trOtro.querySelector('.selSup').value = sup;
+            otro.checked = true;
+            agregados++;
+          });
+          if (agregados > 0) {
+            const nombreGrupo = tr.querySelector('.tag-cerca')?.textContent.replace('cerca: ', '') || '';
+            document.getElementById('msg').innerHTML =
+              `<div class="msg msg-ok">Se marcaron también ${agregados} campo(s) cercano(s) del grupo "${escapeHtml(nombreGrupo)}". Desmarca los que no vayas a visitar.</div>`;
+          }
+        });
+      });
+    }
+
+    async function guardarSeleccion() {
+      const checks = Array.from(document.querySelectorAll('.chkCampo:checked'));
+      if (checks.length === 0) {
+        alert('Marca al menos un campo.');
+        return;
+      }
+      const filas = [];
+      for (const chk of checks) {
+        const tr = chk.closest('tr');
+        const supervisorId = tr.querySelector('.selSup').value;
+        const dia = tr.querySelector('.selDia').value;
+        if (!supervisorId) {
+          alert('Falta elegir supervisor en algún campo marcado.');
+          return;
+        }
+        // Un grupo fijo trae varios campo_id en data-ids: se crea una visita por cada uno.
+        for (const campoId of chk.dataset.ids.split(',')) {
+          filas.push({
+            campo_id: campoId,
+            supervisor_id: supervisorId,
+            fecha_planificada: dia,
+            estado: 'planificada',
+            creado_por: profile.id,
+          });
+        }
+      }
+      const { error } = await sb.from('visitas').insert(filas);
+      const msg = document.getElementById('msg');
+      if (error) {
+        msg.innerHTML = `<div class="msg msg-error">No se pudo guardar: ${error.message}</div>`;
+        return;
+      }
+      msg.innerHTML = `<div class="msg msg-ok">Se agregaron ${filas.length} visita(s) a la semana.</div>`;
+      await refrescar();
+    }
+
+    async function cargarTodo() {
+      document.getElementById('weekLabel').textContent = rangoSemanaTexto(monday);
+      document.getElementById('msg').innerHTML = '';
+      await Promise.all([cargarCampos(), cargarHechoEsteMes(), cargarPlanSemana()]);
+      pintarStats();
+      pintarCalendario();
+      pintarTablaCampos();
+    }
+
+    await cargarSupervisores();
+    await cargarTodo();
+  </script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Mis campos — Control de Visitas</title>
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -49,22 +49,21 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './js/supabaseClient.js';
-    import { requireAuth, getProfile } from './js/auth.js';
-    import { renderTopbar } from './js/nav.js';
-    import { escapeHtml, toISODate, supervisorClase } from './js/helpers.js';
+    import { sb } from './supabaseClient.js';
+    import { requireAuth, getProfile } from './auth.js';
+    import { renderTopbar } from './nav.js';
+    import { escapeHtml, toISODate, supervisorClase } from './helpers.js';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
     const profile = await getProfile();
-    renderTopbar(profile, '');
+    renderTopbar(profile);
     const esAdmin = profile.rol === 'admin';
 
     let supervisores = [];
     let campos = [];         // campos del supervisor elegido
     let rutaDeCampo = {};    // campo_id -> nombre de la ruta
     let hechoPorCampo = {};  // campo_id -> visitas completadas este mes
-    let bitacoraPorCampo = {}; // campo_id -> { ultima, pendientes }
     let supervisorId = esAdmin ? null : profile.id;
 
     document.getElementById('fBuscar').addEventListener('input', pintar);
@@ -118,12 +117,11 @@
       if (supervisorId !== 'TODOS') qCampos = qCampos.eq('supervisor_habitual_id', supervisorId);
       qCampos = qCampos.order('zona').order('comuna').order('nombre');
 
-      const [rCampos, rRc, rVis, rBit] = await Promise.all([
+      const [rCampos, rRc, rVis] = await Promise.all([
         qCampos,
         sb.from('rutas_campos').select('campo_id, rutas(nombre, veces_mes, frecuencia)'),
         sb.from('visitas').select('campo_id').eq('estado', 'completada')
           .gte('fecha_realizada', inicioMes).lte('fecha_realizada', finMes),
-        sb.from('bitacora').select('campo_id, fecha, pendiente').order('fecha', { ascending: false }),
       ]);
       if (rCampos.error) { mostrar('error', 'No se pudieron cargar los campos: ' + rCampos.error.message); return; }
 
@@ -134,14 +132,6 @@
       }
       hechoPorCampo = {};
       for (const v of rVis.data || []) hechoPorCampo[v.campo_id] = (hechoPorCampo[v.campo_id] || 0) + 1;
-
-      // Resumen de bitácora por campo: última anotación y pendientes abiertos.
-      bitacoraPorCampo = {};
-      for (const n of rBit.data || []) {
-        const b = bitacoraPorCampo[n.campo_id] || (bitacoraPorCampo[n.campo_id] = { ultima: null, pendientes: 0 });
-        if (!b.ultima || n.fecha > b.ultima) b.ultima = n.fecha;
-        if (n.pendiente) b.pendientes++;
-      }
 
       pintar();
     }
@@ -172,15 +162,13 @@
       const visitas = lista.reduce((a, c) => a + (Number(c.meta_mensual) || 0), 0);
       const hechas = lista.reduce((a, c) => a + (hechoPorCampo[c.id] || 0), 0);
       const agricolas = new Set(lista.map((c) => c.cliente).filter(Boolean)).size;
-      const pendientes = lista.reduce((a, c) => a + (bitacoraPorCampo[c.id]?.pendientes || 0), 0);
       const cls = supervisorClase(nombreSupervisor());
       cont.innerHTML = `
         <div class="stat-sup ${cls}"><div class="n">${lista.length}</div><div class="lbl">campos a cargo</div></div>
         <div class="stat-sup ${cls}"><div class="n">${agricolas}</div><div class="lbl">agrícolas</div></div>
         <div class="stat-sup ${cls}"><div class="n">${ha.toLocaleString('es-CL')}</div><div class="lbl">hectáreas en total</div></div>
         <div class="stat-sup ${cls}"><div class="n">${visitas}</div><div class="lbl">visitas al mes</div></div>
-        <div class="stat-sup ${cls}"><div class="n">${hechas}</div><div class="lbl">hechas este mes</div></div>
-        <div class="stat-sup ${cls}"><div class="n">${pendientes}</div><div class="lbl">pendientes en bitácora</div></div>`;
+        <div class="stat-sup ${cls}"><div class="n">${hechas}</div><div class="lbl">hechas este mes</div></div>`;
     }
 
     function pintar() {
@@ -215,32 +203,29 @@
         const tabla = document.createElement('table');
         tabla.className = 'tabla-fija';
         tabla.innerHTML = `<colgroup>
-            <col style="width:21%" /><col style="width:15%" /><col style="width:12%" /><col style="width:8%" />
-            <col style="width:8%" /><col style="width:10%" /><col style="width:13%" /><col style="width:13%" />
+            <col style="width:24%" /><col style="width:17%" /><col style="width:14%" /><col style="width:9%" />
+            <col style="width:9%" /><col style="width:12%" /><col style="width:15%" />
           </colgroup>
           <thead><tr>
           <th>Campo</th><th>Agrícola</th><th>Comuna</th><th class="num">Hectáreas</th>
-          <th class="num">Visitas al mes</th><th class="num">Hechas este mes</th><th>Bitácora</th><th>Ruta</th></tr></thead><tbody></tbody>`;
+          <th class="num">Visitas al mes</th><th class="num">Hechas este mes</th><th>Ruta</th></tr></thead><tbody></tbody>`;
         const tb = tabla.querySelector('tbody');
         for (const c of grupos[k]) {
           const hechas = hechoPorCampo[c.id] || 0;
           const meta = Number(c.meta_mensual) || 0;
           const ruta = rutaDeCampo[c.id];
-          const bit = bitacoraPorCampo[c.id] || { ultima: null, pendientes: 0 };
           const tr = document.createElement('tr');
           // Cada celda lleva title: si el texto no cabe se corta con "…" pero
           // al dejar el mouse encima se ve completo, y las filas miden todas
           // lo mismo, así las columnas quedan alineadas hacia abajo.
           const tituloCampo = c.nombre + (c.grupos_campos ? ` (${c.grupos_campos.nombre})` : '');
-          const textoBit = bit.ultima ? `Última anotación: ${bit.ultima}` : 'Sin anotaciones';
           tr.innerHTML = `
-            <td title="${escapeHtml(tituloCampo)}"><a href="campo.html?id=${c.id}"><strong>${escapeHtml(c.nombre)}</strong></a>${c.grupos_campos ? ` <span class="tag-${c.grupos_campos.tipo === 'fijo' ? 'grupo' : 'cerca'}">${escapeHtml(c.grupos_campos.nombre)}</span>` : ''}</td>
+            <td title="${escapeHtml(tituloCampo)}"><strong>${escapeHtml(c.nombre)}</strong>${c.grupos_campos ? ` <span class="tag-${c.grupos_campos.tipo === 'fijo' ? 'grupo' : 'cerca'}">${escapeHtml(c.grupos_campos.nombre)}</span>` : ''}</td>
             <td title="${escapeHtml(c.cliente || '')}">${escapeHtml(c.cliente || '')}</td>
             <td title="${escapeHtml(c.comuna || '')}">${escapeHtml(c.comuna || '')}</td>
             <td class="num">${c.superficie_ha ? Number(c.superficie_ha).toLocaleString('es-CL') : '—'}</td>
             <td class="num">${meta || '—'}</td>
             <td class="num" title="${hechas} de ${meta || 0} este mes">${hechas}${meta && hechas < meta ? ` <span class="tag-atrasado">falta ${meta - hechas}</span>` : ''}</td>
-            <td title="${escapeHtml(textoBit + (bit.pendientes ? ` · ${bit.pendientes} pendiente(s)` : ''))}">${bit.ultima ? `<span class="sub-campos">${escapeHtml(bit.ultima)}</span>` : '<span class="sub-campos">sin anotaciones</span>'}${bit.pendientes ? ` <span class="tag-atrasado">${bit.pendientes} pend.</span>` : ''}</td>
             <td title="${escapeHtml(ruta?.nombre || 'sin ruta')}"><span class="sub-campos">${escapeHtml(ruta?.nombre || 'sin ruta')}</span></td>`;
           tb.appendChild(tr);
         }

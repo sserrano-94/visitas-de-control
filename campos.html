@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Campos — Control de Visitas</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="topbar" id="topbar"></div>
+  <main>
+    <h1>Campos</h1>
+    <p class="subtitle">Todos los campos, con su agrícola, zona, comuna y encargado. El supervisor y la meta mensual se cambian directo en la tabla.</p>
+
+    <div id="msgGlobal"></div>
+
+    <button id="btnAbrirModal" class="btn-agregar">+ Agregar campo nuevo</button>
+
+    <div class="form-row" style="max-width:420px; margin-top:10px;">
+      <div><input type="text" id="buscar" placeholder="Buscar por campo, cliente, zona o comuna…" /></div>
+    </div>
+
+    <div class="tabla-scroll">
+      <table id="tabla" class="tabla-fija">
+        <colgroup>
+          <col style="width:23%" /><col style="width:19%" /><col style="width:10%" /><col style="width:14%" />
+          <col style="width:7%" /><col style="width:6%" /><col style="width:15%" /><col style="width:6%" />
+        </colgroup>
+        <thead>
+          <tr><th>Campo</th><th>Cliente / Agrícola</th><th>Zona</th><th>Comuna</th><th class="num">Ha</th><th class="num">Meta</th><th>Supervisor habitual</th><th></th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- Modal Agregar / Editar campo -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal-box">
+      <button type="button" class="modal-close" id="btnCerrarModal" title="Cerrar">&times;</button>
+      <h2 id="formTitle">Agregar campo nuevo</h2>
+      <div id="msg"></div>
+      <form id="campoForm">
+        <input type="hidden" id="campoId" />
+        <div class="form-row">
+          <div>
+            <label for="nombre">Nombre del campo *</label>
+            <input type="text" id="nombre" required />
+          </div>
+          <div>
+            <label for="cliente">Cliente / Agrícola</label>
+            <input type="text" id="cliente" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="zona">Zona</label>
+            <select id="zona">
+              <option value="">Sin definir</option>
+              <option value="Zona Centro Norte">Centro Norte</option>
+              <option value="Zona Centro">Centro</option>
+              <option value="Zona Centro Sur">Centro Sur</option>
+              <option value="Zona Sur">Sur</option>
+            </select>
+          </div>
+          <div>
+            <label for="comuna">Comuna</label>
+            <input type="text" id="comuna" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="superficie">Superficie (ha)</label>
+            <input type="number" step="0.01" id="superficie" />
+          </div>
+          <div>
+            <label for="meta">Meta mensual (visitas/mes) *</label>
+            <input type="number" step="0.5" id="meta" required value="1" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label for="supervisor">Supervisor habitual</label>
+            <select id="supervisor"><option value="">Sin definir</option></select>
+          </div>
+          <div>
+            <label for="notas">Notas</label>
+            <input type="text" id="notas" />
+          </div>
+        </div>
+        <button type="submit" id="btnGuardar">Guardar campo</button>
+        <button type="button" id="btnCancelar" class="secondary">Cancelar</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { sb } from './supabaseClient.js';
+    import { requireAdmin } from './auth.js';
+    import { renderTopbar } from './nav.js';
+    import { escapeHtml } from './helpers.js';
+
+    const profile = await requireAdmin('mi-semana.html', 'login.html');
+    if (!profile) throw new Error('no-admin');
+    renderTopbar(profile);
+
+    let supervisores = [];
+    let campos = [];
+
+    // En la base la zona se guarda como "Zona Centro Sur"; en la tabla se
+    // muestra sólo "Centro Sur" para que la columna ocupe menos espacio.
+    function zonaCorta(z) {
+      return (z || '').replace(/^\s*zona\s+/i, '');
+    }
+
+    const ICONO_EDITAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+    const ICONO_ARCHIVAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v12h16V8"/><path d="M10 12h4"/></svg>';
+
+    async function cargarSupervisores() {
+      const { data, error } = await sb.from('profiles').select('id, nombre_completo').eq('activo', true).order('nombre_completo');
+      if (error) { console.error(error); return; }
+      supervisores = data || [];
+      const sel = document.getElementById('supervisor');
+      sel.innerHTML = '<option value="">Sin definir</option>';
+      for (const s of supervisores) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.nombre_completo;
+        sel.appendChild(opt);
+      }
+    }
+
+    function opcionesSupervisorHTML(seleccionadoId) {
+      let html = '<option value="">Sin definir</option>';
+      for (const s of supervisores) {
+        html += `<option value="${s.id}" ${s.id === seleccionadoId ? 'selected' : ''}>${escapeHtml(s.nombre_completo)}</option>`;
+      }
+      return html;
+    }
+
+    async function cargarCampos() {
+      const { data, error } = await sb
+        .from('campos')
+        .select('id, nombre, zona, comuna, cliente, superficie_ha, meta_mensual, notas, supervisor_habitual_id, activo, profiles(nombre_completo)')
+        .eq('activo', true)
+        .order('zona')
+        .order('comuna')
+        .order('nombre');
+      const msg = document.getElementById('msgGlobal');
+      if (error) {
+        msg.innerHTML = `<div class="msg msg-error">Error cargando campos: ${error.message}</div>`;
+        return;
+      }
+      campos = data || [];
+      pintarTabla();
+    }
+
+    function pintarTabla() {
+      const filtro = document.getElementById('buscar').value.trim().toLowerCase();
+      const tbody = document.querySelector('#tabla tbody');
+      tbody.innerHTML = '';
+      const filas = campos.filter((c) =>
+        !filtro ||
+        c.nombre.toLowerCase().includes(filtro) ||
+        (c.zona || '').toLowerCase().includes(filtro) ||
+        (c.comuna || '').toLowerCase().includes(filtro) ||
+        (c.cliente || '').toLowerCase().includes(filtro)
+      );
+      if (filas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8">Sin resultados.</td></tr>`;
+        return;
+      }
+      for (const c of filas) {
+        const tr = document.createElement('tr');
+        // El title deja ver el nombre completo cuando la columna lo corta.
+        tr.innerHTML = `
+          <td title="${escapeHtml(c.nombre)}"><strong>${escapeHtml(c.nombre)}</strong></td>
+          <td title="${escapeHtml(c.cliente || '')}">${escapeHtml(c.cliente || '')}</td>
+          <td title="${escapeHtml(c.zona || '')}">${escapeHtml(zonaCorta(c.zona))}</td>
+          <td title="${escapeHtml(c.comuna || '')}">${escapeHtml(c.comuna || '')}</td>
+          <td class="num">${c.superficie_ha ?? ''}</td>
+          <td class="col-meta num"></td>
+          <td></td>
+          <td class="acciones-celda"></td>`;
+
+        // Meta mensual editable inline
+        const tdMeta = tr.children[5];
+        const inputMeta = document.createElement('input');
+        inputMeta.type = 'number';
+        inputMeta.step = '0.5';
+        inputMeta.className = 'inline-edit';
+        inputMeta.value = c.meta_mensual ?? 1;
+        inputMeta.addEventListener('change', () => guardarRapido(c.id, { meta_mensual: inputMeta.value }, inputMeta));
+        tdMeta.appendChild(inputMeta);
+
+        // Supervisor habitual editable inline
+        const tdSup = tr.children[6];
+        const selSup = document.createElement('select');
+        selSup.className = 'inline-edit';
+        selSup.innerHTML = opcionesSupervisorHTML(c.supervisor_habitual_id);
+        selSup.addEventListener('change', () => guardarRapido(c.id, { supervisor_habitual_id: selSup.value || null }, selSup));
+        tdSup.appendChild(selSup);
+
+        // Acciones
+        const tdAcciones = tr.children[7];
+        const btnEditar = document.createElement('button');
+        btnEditar.type = 'button';
+        btnEditar.className = 'icon-btn';
+        btnEditar.title = `Editar ${c.nombre}`;
+        btnEditar.setAttribute('aria-label', `Editar ${c.nombre}`);
+        btnEditar.innerHTML = ICONO_EDITAR;
+        btnEditar.addEventListener('click', () => editar(c));
+        const btnDesactivar = document.createElement('button');
+        btnDesactivar.type = 'button';
+        btnDesactivar.className = 'icon-btn peligro';
+        btnDesactivar.title = `Desactivar ${c.nombre}`;
+        btnDesactivar.setAttribute('aria-label', `Desactivar ${c.nombre}`);
+        btnDesactivar.innerHTML = ICONO_ARCHIVAR;
+        btnDesactivar.addEventListener('click', () => desactivar(c.id));
+        tdAcciones.appendChild(btnEditar);
+        tdAcciones.appendChild(btnDesactivar);
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function guardarRapido(id, payload, el) {
+      el.disabled = true;
+      const { error } = await sb.from('campos').update(payload).eq('id', id);
+      el.disabled = false;
+      if (error) {
+        alert('No se pudo guardar: ' + error.message);
+        return;
+      }
+      const c = campos.find((x) => x.id === id);
+      if (c) Object.assign(c, payload);
+      el.style.outline = '2px solid var(--ok)';
+      setTimeout(() => { el.style.outline = ''; }, 700);
+    }
+
+    document.getElementById('buscar').addEventListener('input', pintarTabla);
+
+    // ---- Modal ----
+    const modalOverlay = document.getElementById('modalOverlay');
+
+    function abrirModal() {
+      modalOverlay.classList.add('abierto');
+    }
+    function cerrarModal() {
+      modalOverlay.classList.remove('abierto');
+      limpiarForm();
+    }
+    document.getElementById('btnAbrirModal').addEventListener('click', () => {
+      limpiarForm();
+      abrirModal();
+    });
+    document.getElementById('btnCerrarModal').addEventListener('click', cerrarModal);
+    document.getElementById('btnCancelar').addEventListener('click', cerrarModal);
+    modalOverlay.addEventListener('click', (e) => { if (e.target === modalOverlay) cerrarModal(); });
+
+    function editar(c) {
+      document.getElementById('formTitle').textContent = `Editando: ${c.nombre}`;
+      document.getElementById('campoId').value = c.id;
+      document.getElementById('nombre').value = c.nombre || '';
+      document.getElementById('cliente').value = c.cliente || '';
+      document.getElementById('zona').value = c.zona || '';
+      document.getElementById('comuna').value = c.comuna || '';
+      document.getElementById('superficie').value = c.superficie_ha ?? '';
+      document.getElementById('meta').value = c.meta_mensual ?? 1;
+      document.getElementById('supervisor').value = c.supervisor_habitual_id || '';
+      document.getElementById('notas').value = c.notas || '';
+      document.getElementById('btnGuardar').textContent = 'Guardar cambios';
+      abrirModal();
+    }
+
+    function limpiarForm() {
+      document.getElementById('formTitle').textContent = 'Agregar campo nuevo';
+      document.getElementById('campoForm').reset();
+      document.getElementById('campoId').value = '';
+      document.getElementById('btnGuardar').textContent = 'Guardar campo';
+      document.getElementById('msg').innerHTML = '';
+    }
+
+    async function desactivar(id) {
+      if (!confirm('¿Desactivar este campo? Ya no aparecerá para planificar visitas nuevas (el historial se conserva).')) return;
+      const { error } = await sb.from('campos').update({ activo: false }).eq('id', id);
+      if (error) { alert('Error: ' + error.message); return; }
+      cargarCampos();
+    }
+
+    document.getElementById('campoForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('msg');
+      msg.innerHTML = '';
+      const payload = {
+        nombre: document.getElementById('nombre').value.trim(),
+        cliente: document.getElementById('cliente').value.trim() || null,
+        zona: document.getElementById('zona').value || null,
+        comuna: document.getElementById('comuna').value.trim() || null,
+        superficie_ha: document.getElementById('superficie').value || null,
+        meta_mensual: document.getElementById('meta').value,
+        supervisor_habitual_id: document.getElementById('supervisor').value || null,
+        notas: document.getElementById('notas').value.trim() || null,
+      };
+      const id = document.getElementById('campoId').value;
+      let error;
+      if (id) {
+        ({ error } = await sb.from('campos').update(payload).eq('id', id));
+      } else {
+        ({ error } = await sb.from('campos').insert(payload));
+      }
+      if (error) {
+        msg.innerHTML = `<div class="msg msg-error">No se pudo guardar: ${error.message}</div>`;
+        return;
+      }
+      cerrarModal();
+      cargarCampos();
+    });
+
+    await cargarSupervisores();
+    await cargarCampos();
+  </script>
+</body>
+</html>

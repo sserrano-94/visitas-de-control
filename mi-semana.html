@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Mi semana — Control de Visitas</title>
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -34,15 +34,15 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './js/supabaseClient.js';
-    import { requireAuth, getProfile } from './js/auth.js';
-    import { renderTopbar } from './js/nav.js';
-    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml } from './js/helpers.js';
+    import { sb } from './supabaseClient.js';
+    import { requireAuth, getProfile } from './auth.js';
+    import { renderTopbar } from './nav.js';
+    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml } from './helpers.js';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
     const profile = await getProfile();
-    renderTopbar(profile, '');
+    renderTopbar(profile);
 
     const esAdmin = profile.rol === 'admin';
     // "viendo" es de quién se está mostrando la semana. Para un supervisor

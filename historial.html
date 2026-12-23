@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Historial — Control de Visitas</title>
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -64,15 +64,15 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './js/supabaseClient.js';
-    import { requireAuth, getProfile } from './js/auth.js';
-    import { renderTopbar } from './js/nav.js';
-    import { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } from './js/helpers.js';
+    import { sb } from './supabaseClient.js';
+    import { requireAuth, getProfile } from './auth.js';
+    import { renderTopbar } from './nav.js';
+    import { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } from './helpers.js';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
     const profile = await getProfile();
-    renderTopbar(profile, '');
+    renderTopbar(profile);
     document.getElementById('subtitle').textContent = profile.rol === 'admin'
       ? 'Todas las visitas registradas, por mes.'
       : `Tus visitas registradas, ${profile.nombre_completo}.`;
