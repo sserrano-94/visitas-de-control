@@ -185,14 +185,20 @@
 
     async function cargarSupervisores() {
       const { data, error } = await sb.from('profiles')
-        .select('id, nombre_completo, rol, orden')
+        .select('id, nombre_completo, rol')
         .eq('activo', true).eq('rol', 'supervisor')
         .order('nombre_completo');
       if (error) { mostrar('error', 'No se pudieron cargar los supervisores: ' + error.message); return; }
-      // El orden de las filas lo manda la columna "orden" de cada supervisor,
-      // para que la hoja salga siempre en el mismo orden que usas tú.
+      // Las filas salen en el mismo orden que usas tú en la planilla.
+      // Si entra un supervisor nuevo, se agrega al final de esta lista.
+      const ORDEN = ['Cesar', 'Javier', 'Esteban', 'Jose Miguel'];
+      const puesto = (nom) => {
+        const i = ORDEN.findIndex((x) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').startsWith(x));
+        return i === -1 ? 99 : i;
+      };
       supervisores = (data || []).sort((a, b) =>
-        (a.orden ?? 99) - (b.orden ?? 99) || a.nombre_completo.localeCompare(b.nombre_completo));
+        puesto(a.nombre_completo) - puesto(b.nombre_completo)
+        || a.nombre_completo.localeCompare(b.nombre_completo));
     }
 
     async function cargar() {
