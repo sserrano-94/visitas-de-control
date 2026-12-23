@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1>Campos</h1>
     <p class="subtitle">Todos los campos, con su agrícola, zona, comuna y encargado. El supervisor y la meta mensual se cambian directo en la tabla.</p>
@@ -99,7 +100,7 @@
     import { sb } from './supabaseClient.js';
     import { requireAdmin } from './auth.js';
     import { renderTopbar } from './nav.js';
-    import { escapeHtml } from './helpers.js';
+    import { escapeHtml, aviso, confirmar } from './helpers.js';
 
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
@@ -230,7 +231,7 @@
       const { error } = await sb.from('campos').update(payload).eq('id', id);
       el.disabled = false;
       if (error) {
-        alert('No se pudo guardar: ' + error.message);
+        aviso('error', 'No se pudo guardar: ' + error.message);
         return;
       }
       const c = campos.find((x) => x.id === id);
@@ -283,9 +284,12 @@
     }
 
     async function desactivar(id) {
-      if (!confirm('¿Desactivar este campo? Ya no aparecerá para planificar visitas nuevas (el historial se conserva).')) return;
+      const ok = await confirmar({ titulo: 'Desactivar este campo',
+        texto: 'Dejará de aparecer para planificar visitas nuevas. Su historial y sus punteos se conservan, y lo puedes reactivar cuando quieras.',
+        aceptar: 'Desactivar', peligro: true });
+      if (!ok) return;
       const { error } = await sb.from('campos').update({ activo: false }).eq('id', id);
-      if (error) { alert('Error: ' + error.message); return; }
+      if (error) { aviso('error', 'Error: ' + error.message); return; }
       cargarCampos();
     }
 

@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1 id="titulo">Mis campos</h1>
     <p class="subtitle" id="subtitle"></p>
@@ -195,7 +196,7 @@
         if (modo !== 'ninguno') {
           const h = document.createElement('h3');
           const nHa = grupos[k].reduce((a, c) => a + (Number(c.superficie_ha) || 0), 0);
-          h.innerHTML = `${escapeHtml(k)} <span class="subtitle" style="font-weight:normal;font-size:0.82rem;">· ${grupos[k].length} campo(s) · ${nHa.toLocaleString('es-CL')} ha</span>`;
+          h.innerHTML = `${escapeHtml(k)} <span class="subtitle" style="font-weight:normal;font-size: var(--t-sm);">· ${grupos[k].length} campo(s) · ${nHa.toLocaleString('es-CL')} ha</span>`;
           bloque.appendChild(h);
         }
         // El mismo colgroup en todos los bloques: así las columnas calzan de un

@@ -8,14 +8,15 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1>Planificador semanal</h1>
     <p class="subtitle">Arma la semana de cada supervisor. Filtra por supervisor para ver (y poder capturar/enviar) solo su semana.</p>
 
     <div class="week-nav">
-      <button class="secondary" id="prevWeek">← Semana anterior</button>
+      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
       <strong id="weekLabel"></strong>
-      <button class="secondary" id="nextWeek">Semana siguiente →</button>
+      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
     </div>
 
     <div id="msg"></div>
@@ -59,7 +60,7 @@
     import { sb } from './supabaseClient.js';
     import { requireAdmin } from './auth.js';
     import { renderTopbar } from './nav.js';
-    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, supervisorClase, escapeHtml } from './helpers.js';
+    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, supervisorClase, escapeHtml, aviso, confirmar } from './helpers.js';
 
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
@@ -382,10 +383,10 @@
       const pregunta = ids.length > 1
         ? `¿Quitar las ${ids.length} visitas del grupo "${titulo}"?`
         : '¿Quitar esta visita planificada?';
-      if (!confirm(pregunta)) return;
+      if (!(await confirmar({ titulo: pregunta, aceptar: 'Sí, continuar', peligro: true }))) return;
       for (const id of ids) {
         const { error } = await sb.from('visitas').delete().eq('id', id);
-        if (error) { alert('Error: ' + error.message); return; }
+        if (error) { aviso('error', 'Error: ' + error.message); return; }
       }
       await refrescar();
     }
@@ -396,7 +397,7 @@
         const visita = planSemana.find((v) => v.id === id);
         if (!visita || visita.fecha_planificada === nuevaFecha) continue;
         const { error } = await sb.from('visitas').update({ fecha_planificada: nuevaFecha }).eq('id', id);
-        if (error) { alert('No se pudo mover la visita: ' + error.message); return; }
+        if (error) { aviso('error', 'No se pudo mover la visita: ' + error.message); return; }
       }
       await refrescar();
     }
@@ -405,7 +406,7 @@
     async function cambiarSupervisorVisitas(ids, nuevoSupervisorId) {
       for (const id of ids) {
         const { error } = await sb.from('visitas').update({ supervisor_id: nuevoSupervisorId }).eq('id', id);
-        if (error) { alert('No se pudo cambiar el supervisor: ' + error.message); return; }
+        if (error) { aviso('error', 'No se pudo cambiar el supervisor: ' + error.message); return; }
       }
       await refrescar();
     }
@@ -415,7 +416,7 @@
     async function borrarRango(desde, hasta, etiqueta) {
       const { data, error } = await sb.from('visitas').select('id, estado')
         .gte('fecha_planificada', desde).lte('fecha_planificada', hasta);
-      if (error) { alert('No se pudo revisar: ' + error.message); return; }
+      if (error) { aviso('error', 'No se pudo revisar: ' + error.message); return; }
       const filas = data || [];
       const msg = document.getElementById('msg');
       if (!filas.length) {
@@ -426,10 +427,10 @@
       let texto = `Vas a borrar ${filas.length} visita(s) de ${etiqueta}.`;
       if (hechas) texto += `\n\nOJO: ${hechas} ya están marcadas como completadas y se perdería ese historial.`;
       texto += '\n\n¿Seguro?';
-      if (!confirm(texto)) return;
+      if (!(await confirmar({ titulo: texto, aceptar: 'Sí, continuar', peligro: true }))) return;
       const { error: e2 } = await sb.from('visitas').delete()
         .gte('fecha_planificada', desde).lte('fecha_planificada', hasta);
-      if (e2) { alert('No se pudo borrar: ' + e2.message); return; }
+      if (e2) { aviso('error', 'No se pudo borrar: ' + e2.message); return; }
       msg.innerHTML = `<div class="msg msg-ok">Se borraron ${filas.length} visita(s) de ${etiqueta}.</div>`;
       await refrescar();
     }
@@ -552,7 +553,7 @@
 
         tr.innerHTML = `
           <td><input type="checkbox" class="chkCampo" data-ids="${ids.join(',')}" ${f.grupo && !esGrupo ? `data-sug="${f.grupo.id}"` : ''} /></td>
-          <td><strong>${escapeHtml(titulo)}</strong>${f.atrasado ? ' <span class="tag-atrasado">atrasado</span>' : ''}${etiqueta}${diasUsados.size ? ` <span class="subtitle" style="font-size:0.78rem;">(ya: ${nombresDiasUsados})</span>` : ''}${detalle}</td>
+          <td><strong>${escapeHtml(titulo)}</strong>${f.atrasado ? ' <span class="tag-atrasado">atrasado</span>' : ''}${etiqueta}${diasUsados.size ? ` <span class="subtitle" style="font-size: var(--t-xs);">(ya: ${nombresDiasUsados})</span>` : ''}${detalle}</td>
           <td>${escapeHtml(f.ref.cliente || '')}</td>
           <td>${escapeHtml(f.ref.zona || '')}</td>
           <td>${escapeHtml(f.ref.comuna || '')}</td>
@@ -625,7 +626,7 @@
     async function guardarSeleccion() {
       const checks = Array.from(document.querySelectorAll('.chkCampo:checked'));
       if (checks.length === 0) {
-        alert('Marca al menos un campo.');
+        aviso('error', 'Marca al menos un campo.');
         return;
       }
       const filas = [];
@@ -634,7 +635,7 @@
         const supervisorId = tr.querySelector('.selSup').value;
         const dia = tr.querySelector('.selDia').value;
         if (!supervisorId) {
-          alert('Falta elegir supervisor en algún campo marcado.');
+          aviso('error', 'Falta elegir supervisor en algún campo marcado.');
           return;
         }
         // Un grupo fijo trae varios campo_id en data-ids: se crea una visita por cada uno.

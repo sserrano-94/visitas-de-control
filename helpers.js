@@ -78,3 +78,51 @@ export function escapeHtml(s) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 }
+
+// ---------------------------------------------------------------
+// Avisos y confirmaciones DENTRO de la página.
+// Antes se usaban alert() y confirm() del navegador: ventanas grises
+// que cortan la pantalla y no se pueden leer bien en el teléfono.
+// ---------------------------------------------------------------
+
+// Muestra un aviso arriba del contenido. tipo: 'ok' | 'error' | 'info'
+export function aviso(tipo, texto, donde = 'msg') {
+  const cont = document.getElementById(donde);
+  if (!cont) return;
+  cont.innerHTML = `<div class="msg msg-${tipo}">${escapeHtml(texto)}</div>`;
+  cont.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (tipo === 'ok') {
+    clearTimeout(cont._t);
+    cont._t = setTimeout(() => { cont.innerHTML = ''; }, 4000);
+  }
+}
+
+export function limpiarAviso(donde = 'msg') {
+  const cont = document.getElementById(donde);
+  if (cont) cont.innerHTML = '';
+}
+
+// Confirmación en la misma página. Devuelve true o false.
+export function confirmar({ titulo, texto = '', aceptar = 'Sí, continuar', cancelar = 'Cancelar', peligro = false }) {
+  return new Promise((resolve) => {
+    const capa = document.createElement('div');
+    capa.className = 'confirm-capa';
+    capa.innerHTML = `
+      <div class="confirm-caja" role="dialog" aria-modal="true">
+        <h3>${escapeHtml(titulo)}</h3>
+        ${texto ? `<p>${escapeHtml(texto)}</p>` : ''}
+        <div class="confirm-botones">
+          <button type="button" class="secondary" data-no>${escapeHtml(cancelar)}</button>
+          <button type="button" class="${peligro ? 'peligro' : ''}" data-si>${escapeHtml(aceptar)}</button>
+        </div>
+      </div>`;
+    const cerrar = (r) => { document.removeEventListener('keydown', tecla); capa.remove(); resolve(r); };
+    const tecla = (e) => { if (e.key === 'Escape') cerrar(false); };
+    capa.querySelector('[data-no]').addEventListener('click', () => cerrar(false));
+    capa.querySelector('[data-si]').addEventListener('click', () => cerrar(true));
+    capa.addEventListener('click', (e) => { if (e.target === capa) cerrar(false); });
+    document.addEventListener('keydown', tecla);
+    document.body.appendChild(capa);
+    capa.querySelector('[data-si]').focus();
+  });
+}

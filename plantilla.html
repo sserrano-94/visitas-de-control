@@ -8,14 +8,15 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1>Plantilla mensual</h1>
     <p class="subtitle">Arma el mes completo de una vez, respetando las rutas, las metas de cada campo y los días que cada supervisor no está disponible.</p>
 
     <div class="week-nav">
-      <button class="secondary" id="prevMes">← Mes anterior</button>
+      <button class="secondary" id="prevMes">← <span class="solo-ancho">Mes anterior</span></button>
       <strong id="mesLabel"></strong>
-      <button class="secondary" id="nextMes">Mes siguiente →</button>
+      <button class="secondary" id="nextMes"><span class="solo-ancho">Mes siguiente</span> →</button>
     </div>
 
     <div id="msg"></div>
@@ -38,7 +39,7 @@
       </table>
     </div>
 
-    <h2>Rutas <span class="subtitle" style="font-weight:normal;font-size:0.9rem;">— cambia supervisor, salidas o frecuencia y vuelve a generar</span></h2>
+    <h2>Rutas <span class="subtitle" style="font-weight:normal;font-size: var(--t-md);">— cambia supervisor, salidas o frecuencia y vuelve a generar</span></h2>
     <div class="form-row" style="max-width:320px;">
       <div><input type="text" id="buscarRuta" placeholder="Buscar ruta, campo o agrícola…" /></div>
     </div>
@@ -67,7 +68,7 @@
     import { sb } from './supabaseClient.js';
     import { requireAdmin } from './auth.js';
     import { renderTopbar } from './nav.js';
-    import { toISODate, nombreDia, supervisorClase, escapeHtml } from './helpers.js';
+    import { toISODate, nombreDia, supervisorClase, escapeHtml, confirmar } from './helpers.js';
 
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
@@ -563,7 +564,7 @@
         const aviso = hechas
           ? `Este mes ya tiene ${existentes.length} visita(s), y ${hechas} están completadas. Guardar la plantilla ENCIMA duplicaría las visitas. Mejor borra primero las que no correspondan.\n\n¿Guardar de todas formas?`
           : `Este mes ya tiene ${existentes.length} visita(s) planificadas. Se van a sumar a las nuevas.\n\n¿Guardar de todas formas?`;
-        if (!confirm(aviso)) return;
+        if (!(await confirmar({ titulo: aviso, aceptar: 'Sí, continuar', peligro: true }))) return;
       }
 
       const filas = [];
@@ -600,7 +601,7 @@
       let texto = `Vas a borrar ${existentes.length} visita(s) de ${MESES[mes]} ${anio}.`;
       if (hechas) texto += ` OJO: ${hechas} están marcadas como completadas y se perdería ese historial.`;
       texto += '\n\n¿Seguro?';
-      if (!confirm(texto)) return;
+      if (!(await confirmar({ titulo: texto, aceptar: 'Sí, continuar', peligro: true }))) return;
       const { desde, hasta } = rangoMes();
       const { error } = await sb.from('visitas').delete().gte('fecha_planificada', desde).lte('fecha_planificada', hasta);
       if (error) { mostrar('error', 'No se pudo borrar: ' + error.message); return; }

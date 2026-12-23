@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1>Historial de visitas</h1>
     <p class="subtitle" id="subtitle"></p>
@@ -38,9 +39,9 @@
     <div id="msg"></div>
 
     <div class="week-nav">
-      <button class="secondary" id="prevMes">← Mes anterior</button>
+      <button class="secondary" id="prevMes">← <span class="solo-ancho">Mes anterior</span></button>
       <strong id="mesLabel"></strong>
-      <button class="secondary" id="nextMes">Mes siguiente →</button>
+      <button class="secondary" id="nextMes"><span class="solo-ancho">Mes siguiente</span> →</button>
     </div>
 
     <div class="calendario-mes" id="calendarioMes"></div>
@@ -54,9 +55,9 @@
     </table>
 
     <div class="week-nav" style="margin-top:26px;">
-      <button class="secondary" id="prevSemana">← Semana anterior</button>
+      <button class="secondary" id="prevSemana">← <span class="solo-ancho">Semana anterior</span></button>
       <strong id="semanaLabel"></strong>
-      <button class="secondary" id="nextSemana">Semana siguiente →</button>
+      <button class="secondary" id="nextSemana"><span class="solo-ancho">Semana siguiente</span> →</button>
     </div>
     <p class="subtitle">Día por día, la semana completa. Al apretar un día del calendario, se muestra la semana de ese día.</p>
     <div id="detalleSemana"></div>
@@ -193,7 +194,7 @@
         bloque.className = 'dia-bloque' + (iso === hoyIso ? ' es-hoy' : '');
         const h = document.createElement('h3');
         h.innerHTML = `${nombreDia(d)} ${fechaCorta(d)}${iso === hoyIso ? ' <span class="tag-hoy">hoy</span>' : ''}
-          <span class="subtitle" style="font-weight:normal;font-size:0.82rem;">· ${visitas.length} visita(s)</span>`;
+          <span class="subtitle" style="font-weight:normal;font-size: var(--t-sm);">· ${visitas.length} visita(s)</span>`;
         bloque.appendChild(h);
 
         if (visitas.length === 0) {

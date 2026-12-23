@@ -8,24 +8,21 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1 id="titulo">Mi semana</h1>
     <p class="subtitle" id="subtitle"></p>
 
     <!-- Sólo los administradores ven este selector. -->
-    <div class="card" id="cardVer" style="display:none;">
-      <div class="form-row" style="max-width:380px;">
-        <div>
-          <label for="fVer">Ver la semana de</label>
-          <select id="fVer"></select>
-        </div>
-      </div>
+    <div class="linea-ver" id="cardVer" style="display:none;">
+      <label for="fVer">Ver la semana de</label>
+      <select id="fVer"></select>
     </div>
 
     <div class="week-nav">
-      <button class="secondary" id="prevWeek">← Semana anterior</button>
+      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
       <strong id="weekLabel"></strong>
-      <button class="secondary" id="nextWeek">Semana siguiente →</button>
+      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
     </div>
 
     <div id="msg"></div>
@@ -37,7 +34,7 @@
     import { sb } from './supabaseClient.js';
     import { requireAuth, getProfile } from './auth.js';
     import { renderTopbar } from './nav.js';
-    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml } from './helpers.js';
+    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml, aviso } from './helpers.js';
 
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
@@ -102,14 +99,14 @@
 
       const { data, error } = await sb
         .from('visitas')
-        .select('id, fecha_planificada, fecha_realizada, estado, notas, campos(nombre, zona, superficie_ha, meta_mensual)')
+        .select('id, fecha_planificada, fecha_realizada, estado, notas, campos(nombre, zona, comuna, superficie_ha, meta_mensual)')
         .eq('supervisor_id', viendo.id)
         .gte('fecha_planificada', toISODate(monday))
         .lte('fecha_planificada', toISODate(friday))
         .order('fecha_planificada', { ascending: true });
 
       if (error) {
-        msg.innerHTML = `<div class="msg msg-error">Error cargando las visitas: ${error.message}</div>`;
+        aviso('error', 'Error cargando las visitas: ' + error.message);
         return;
       }
 
@@ -121,68 +118,106 @@
         const iso = toISODate(dia);
         const delDia = (data || []).filter((v) => v.fecha_planificada === iso);
         const card = document.createElement('div');
-        card.className = 'card';
-        card.innerHTML = `<h2 style="margin-top:0;">${nombreDia(dia)} ${fechaCorta(dia)}</h2>`;
 
         if (delDia.length === 0) {
-          card.innerHTML += `<p class="subtitle">Sin visitas planificadas.</p>`;
+          // Un día vacío ocupa una línea, no una tarjeta: así la semana
+          // se lee de una sola mirada sin tener que bajar la pantalla.
+          card.className = 'dia-vacio';
+          card.innerHTML = `<span>${nombreDia(dia)} ${fechaCorta(dia)}</span><span class="nada">sin visitas</span>`;
         } else {
-          const table = document.createElement('table');
-          table.innerHTML = `
-            <thead><tr><th>Campo</th><th>Zona</th><th>Estado</th><th>Notas</th><th></th></tr></thead>
-            <tbody></tbody>`;
-          const tbody = table.querySelector('tbody');
+          // Lista, no tabla: en el teléfono una tabla de 5 columnas se corta.
+          // Así cada visita es un bloque que se acomoda solo al ancho.
+          card.className = 'card dia-card';
+          card.innerHTML = `<h2>${nombreDia(dia)} ${fechaCorta(dia)}</h2>`;
           for (const v of delDia) {
-            const tr = document.createElement('tr');
             const campo = v.campos || {};
-            tr.innerHTML = `
-              <td><strong>${escapeHtml(campo.nombre)}</strong></td>
-              <td>${escapeHtml(campo.zona || '')}</td>
-              <td><span class="estado-${v.estado}">${v.estado}</span></td>
-              <td>${escapeHtml(v.notas || '')}</td>
-              <td></td>`;
-            const tdAcciones = tr.lastElementChild;
+            const fila = document.createElement('div');
+            fila.className = 'visita';
+            fila.innerHTML = `
+              <div class="visita-campo">
+                <strong>${escapeHtml(campo.nombre)}</strong>
+                <span class="visita-sub">${escapeHtml(campo.comuna || campo.zona || '')}</span>
+              </div>
+              <span class="estado-${v.estado}">${v.estado}</span>`;
+            const acciones = document.createElement('div');
+            acciones.className = 'acc-visita';
+            fila.appendChild(acciones);
+
             if (v.estado === 'planificada') {
               const btnOk = document.createElement('button');
               btnOk.className = 'small';
-              btnOk.textContent = 'Marcar visitada';
-              btnOk.addEventListener('click', () => marcar(v.id, 'completada'));
+              btnOk.textContent = 'Visitada';
+              btnOk.addEventListener('click', () => marcar(v, 'completada', acciones));
 
               const btnNo = document.createElement('button');
               btnNo.className = 'small secondary';
-              btnNo.style.marginLeft = '6px';
               btnNo.textContent = 'No pude ir';
-              btnNo.addEventListener('click', () => marcar(v.id, 'reprogramada'));
+              btnNo.addEventListener('click', () => marcar(v, 'reprogramada', acciones));
 
-              tdAcciones.appendChild(btnOk);
-              tdAcciones.appendChild(btnNo);
+              acciones.appendChild(btnOk);
+              acciones.appendChild(btnNo);
+            } else if (v.notas) {
+              const n = document.createElement('span');
+              n.className = 'visita-sub'; n.textContent = v.notas;
+              acciones.appendChild(n);
             }
-            tbody.appendChild(tr);
+            card.appendChild(fila);
           }
-          card.appendChild(table);
         }
         cont.appendChild(card);
       }
     }
 
-    async function marcar(visitaId, estado) {
-      const notaTexto = prompt(estado === 'completada'
-        ? '¿Alguna nota de la visita? (opcional)'
-        : '¿Por qué no se pudo hacer? (para que Sergio la reprograme)');
-      if (notaTexto === null) return; // canceló
+    // Marcar es UN clic. No se pregunta nada antes: se guarda y después
+    // queda a la vista "Deshacer" y un campo opcional para la nota.
+    async function marcar(v, estado, celda) {
+      const antes = { estado: v.estado, fecha_realizada: v.fecha_realizada, notas: v.notas };
+      const payload = { estado, fecha_realizada: estado === 'completada' ? toISODate(new Date()) : null };
+      celda.querySelectorAll('button').forEach((b) => { b.disabled = true; });
 
-      const payload = { estado, notas: notaTexto || null };
-      if (estado === 'completada') {
-        payload.fecha_realizada = toISODate(new Date());
-      }
-      const { error } = await sb.from('visitas').update(payload).eq('id', visitaId);
-      const msg = document.getElementById('msg');
+      const { error } = await sb.from('visitas').update(payload).eq('id', v.id);
       if (error) {
-        msg.innerHTML = `<div class="msg msg-error">No se pudo guardar: ${error.message}</div>`;
+        celda.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        aviso('error', 'No se pudo guardar: ' + error.message);
         return;
       }
-      msg.innerHTML = `<div class="msg msg-ok">Guardado.</div>`;
-      cargar();
+      Object.assign(v, payload);
+      pintarMarcada(v, estado, celda, antes);
+    }
+
+    function pintarMarcada(v, estado, celda, antes) {
+      celda.innerHTML = '';
+      const ok = document.createElement('span');
+      ok.className = 'hecho-ok';
+      ok.textContent = estado === 'completada' ? '✓ visitada' : '↻ queda pendiente';
+      celda.appendChild(ok);
+
+      const deshacer = document.createElement('button');
+      deshacer.type = 'button'; deshacer.className = 'enlace'; deshacer.textContent = 'Deshacer';
+      deshacer.addEventListener('click', async () => {
+        const { error } = await sb.from('visitas')
+          .update({ estado: antes.estado, fecha_realizada: antes.fecha_realizada }).eq('id', v.id);
+        if (error) { aviso('error', 'No se pudo deshacer: ' + error.message); return; }
+        cargar();
+      });
+      celda.appendChild(deshacer);
+
+      // La nota es opcional y se guarda sola al salir del campo.
+      const nota = document.createElement('input');
+      nota.type = 'text';
+      nota.className = 'nota-rapida';
+      nota.placeholder = estado === 'completada' ? 'Nota de la visita (opcional)' : '¿Por qué no se pudo? (opcional)';
+      nota.value = v.notas || '';
+      const guardarNota = async () => {
+        if ((nota.value || '') === (v.notas || '')) return;
+        const { error } = await sb.from('visitas').update({ notas: nota.value || null }).eq('id', v.id);
+        if (error) { aviso('error', 'No se pudo guardar la nota: ' + error.message); return; }
+        v.notas = nota.value;
+        aviso('ok', 'Nota guardada.');
+      };
+      nota.addEventListener('blur', guardarNota);
+      nota.addEventListener('keydown', (e) => { if (e.key === 'Enter') nota.blur(); });
+      celda.appendChild(nota);
     }
 
     await cargarPersonas();

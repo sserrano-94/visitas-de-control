@@ -15,7 +15,7 @@
   }
   .hoja h2 {
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 1.15rem;
+    font-size: var(--t-lg);
     font-weight: bold;
     margin: 0 0 16px 0;
     letter-spacing: 0.01em;
@@ -32,7 +32,7 @@
     border: 1px solid #c9ccd1;
     padding: 8px 10px;
     vertical-align: top;
-    font-size: 0.82rem;
+    font-size: var(--t-sm);
     line-height: 1.35;
   }
   table.plan thead th {
@@ -40,12 +40,12 @@
     color: #fff;
     text-align: center;
     font-weight: bold;
-    font-size: 0.84rem;
+    font-size: var(--t-sm);
   }
   table.plan thead th.col-sup { width: 13%; }
   td.sup {
     font-weight: bold;
-    font-size: 0.86rem;
+    font-size: var(--t-sm);
     color: #1a1a1a;
   }
   /* un color suave por supervisor, como en tu hoja */
@@ -60,14 +60,14 @@
   .vis b { font-weight: bold; color: #111; }
   .vis span { color: #6b7280; }
   .nada { color: #9aa0a6; }
-  .feriado-cab { font-weight: normal; font-size: 0.74rem; opacity: 0.9; display: block; }
+  .feriado-cab { font-weight: normal; font-size: var(--t-xs); opacity: 0.9; display: block; }
 
   .barra {
     display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;
   }
   .ayuda {
     background: #eaf1fb; color: #1c4e91; border-radius: 8px;
-    padding: 10px 13px; font-size: 0.85rem; line-height: 1.5; margin-bottom: 16px;
+    padding: 10px 13px; font-size: var(--t-sm); line-height: 1.5; margin-bottom: 16px;
   }
 
   /* ---------- Impresión: sale solo la hoja, horizontal ---------- */
@@ -89,14 +89,15 @@
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
   <main>
     <h1 class="no-imprimir">Hoja de la semana</h1>
     <p class="subtitle no-imprimir">La pauta de visitas de los cuatro supervisores, lista para imprimir o mandar como PDF.</p>
 
     <div class="week-nav">
-      <button class="secondary" id="prevWeek">← Semana anterior</button>
+      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
       <strong id="weekLabel"></strong>
-      <button class="secondary" id="nextWeek">Semana siguiente →</button>
+      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
     </div>
 
     <div class="barra">
