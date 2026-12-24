@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Poner una clave nueva — Operaciones Baumsystem</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%231F4E78'/%3E%3Cpath d='M50 78V42' stroke='%23548235' stroke-width='8' stroke-linecap='round'/%3E%3Cpath d='M50 46c-14 0-22-9-22-22 14 0 22 9 22 22zM50 46c14 0 22-9 22-22-14 0-22 9-22 22z' fill='%23548235'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --azul-oscuro: #14314d;
+    --azul: #1F4E78;
+    --azul-claro: #2a6699;
+    --texto: #23272b;
+    --muted: #6b7280;
+    --borde: #dfe3e8;
+    --danger: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--texto);
+    background:
+      radial-gradient(900px 460px at 15% 10%, rgba(111, 160, 63, 0.16), transparent 60%),
+      linear-gradient(155deg, var(--azul-oscuro) 0%, var(--azul) 60%, var(--azul-claro) 100%);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .caja {
+    background: #fff; width: 100%; max-width: 430px;
+    border-radius: 14px; padding: 32px 30px;
+    box-shadow: 0 18px 50px rgba(10, 28, 46, 0.28);
+  }
+  .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  .logo svg { width: 34px; height: 34px; flex-shrink: 0; }
+  .eyebrow {
+    font-size: 0.7rem; letter-spacing: 0.24em; text-transform: uppercase;
+    color: #6fa03f; margin: 0 0 2px 0; font-weight: 700;
+  }
+  .wordmark { margin: 0; font-size: 1.25rem; letter-spacing: 0.08em; font-weight: 700; color: var(--azul); }
+
+  h1 { font-size: 1.25rem; margin: 0 0 6px 0; font-weight: 600; }
+  .bajada { color: var(--muted); font-size: 0.88rem; margin: 0 0 22px 0; line-height: 1.5; }
+
+  label { display: block; font-size: 0.8rem; font-weight: 600; color: #445; margin-bottom: 6px; }
+  .campo { margin-bottom: 16px; }
+  input[type="password"], input[type="text"] {
+    width: 100%; padding: 12px 13px; font-size: 0.95rem; font-family: inherit;
+    border: 1px solid var(--borde); border-radius: 9px; background: #fbfcfd;
+  }
+  input:focus {
+    outline: none; border-color: var(--azul); background: #fff;
+    box-shadow: 0 0 0 3px rgba(31, 78, 120, 0.13);
+  }
+  .clave-box { position: relative; }
+  .ver-clave {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; cursor: pointer; color: var(--muted);
+    font-size: 0.78rem; font-family: inherit; padding: 6px 8px; border-radius: 6px;
+  }
+  .ver-clave:hover { color: var(--azul); background: #f1f4f7; }
+
+  .fuerza { height: 5px; border-radius: 999px; background: #e8ebee; overflow: hidden; margin-top: 7px; }
+  .fuerza > div { height: 100%; width: 0; transition: width 0.2s, background 0.2s; }
+  .fuerza-txt { font-size: 0.75rem; color: var(--muted); margin: 5px 0 0; min-height: 1em; }
+
+  button.principal {
+    width: 100%; padding: 13px; font-size: 0.95rem; font-family: inherit; font-weight: 600;
+    color: #fff; background: var(--azul); border: none; border-radius: 9px; cursor: pointer;
+  }
+  button.principal:hover { background: #163a58; }
+  button.principal:disabled { background: #8ba4bb; cursor: default; }
+
+  .aviso { border-radius: 9px; padding: 11px 13px; font-size: 0.86rem; line-height: 1.45; margin-bottom: 18px; }
+  .aviso-error { background: #fdecea; color: var(--danger); border: 1px solid #f5c6c2; }
+  .aviso-ok { background: #eaf5ea; color: #2e7d32; border: 1px solid #c3e0c4; }
+  .aviso a { color: inherit; font-weight: 600; }
+
+  .pie { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--borde); font-size: 0.82rem; color: var(--muted); }
+  .pie a { color: var(--azul); }
+</style>
+</head>
+<body>
+  <div class="caja">
+    <div class="logo">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M50 84V44" stroke="#6fa03f" stroke-width="7" stroke-linecap="round" fill="none"/>
+        <path d="M48 48c-16 0-25-10-25-25 16 0 25 10 25 25zM52 48c16 0 25-10 25-25-16 0-25 10-25 25z" fill="#6fa03f"/>
+      </svg>
+      <div>
+        <p class="eyebrow">Operaciones</p>
+        <h2 class="wordmark">BAUMSYSTEM</h2>
+      </div>
+    </div>
+
+    <h1 id="titulo">Poner una clave nueva</h1>
+    <p class="bajada" id="bajada">Elige una clave que puedas recordar. Mínimo 8 caracteres.</p>
+
+    <div id="msg"></div>
+
+    <form id="formClave" novalidate style="display:none;">
+      <div class="campo">
+        <label for="clave1">Clave nueva</label>
+        <div class="clave-box">
+          <input type="password" id="clave1" autocomplete="new-password" placeholder="••••••••" />
+          <button type="button" class="ver-clave" id="verClave">Mostrar</button>
+        </div>
+        <div class="fuerza"><div id="barraFuerza"></div></div>
+        <p class="fuerza-txt" id="textoFuerza"></p>
+      </div>
+      <div class="campo">
+        <label for="clave2">Repite la clave</label>
+        <input type="password" id="clave2" autocomplete="new-password" placeholder="••••••••" />
+      </div>
+      <button type="submit" class="principal" id="btnGuardar">Guardar la clave nueva</button>
+    </form>
+
+    <p class="pie"><a href="login.html">← Volver a la pantalla de ingreso</a></p>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { sb } from './supabaseClient.js?v=20261223';
+
+    const msg = document.getElementById('msg');
+    const form = document.getElementById('formClave');
+    const clave1 = document.getElementById('clave1');
+    const clave2 = document.getElementById('clave2');
+
+    const error = (t) => { msg.innerHTML = `<div class="aviso aviso-error">${t}</div>`; };
+    const ok = (t) => { msg.innerHTML = `<div class="aviso aviso-ok">${t}</div>`; };
+
+    document.getElementById('verClave').addEventListener('click', () => {
+      const oculta = clave1.type === 'password';
+      clave1.type = oculta ? 'text' : 'password';
+      document.getElementById('verClave').textContent = oculta ? 'Ocultar' : 'Mostrar';
+      clave1.focus();
+    });
+
+    // Barrita de fuerza: es solo una ayuda visual, no bloquea nada.
+    clave1.addEventListener('input', () => {
+      const v = clave1.value;
+      let p = 0;
+      if (v.length >= 8) p++;
+      if (v.length >= 12) p++;
+      if (/[a-z]/.test(v) && /[A-Z]/.test(v)) p++;
+      if (/[0-9]/.test(v)) p++;
+      if (/[^A-Za-z0-9]/.test(v)) p++;
+      const escala = [
+        ['0%', '', ''], ['25%', '#c0392b', 'Muy corta'], ['45%', '#d68910', 'Débil'],
+        ['65%', '#b8860b', 'Aceptable'], ['85%', '#5b8c2a', 'Buena'], ['100%', '#2e7d32', 'Muy buena'],
+      ];
+      const [ancho, color, texto] = escala[v ? p : 0];
+      const barra = document.getElementById('barraFuerza');
+      barra.style.width = ancho;
+      barra.style.background = color;
+      document.getElementById('textoFuerza').textContent = texto;
+    });
+
+    // -----------------------------------------------------------------
+    // Reconocer el link del correo.
+    // Supabase lo manda en tres formatos distintos segun como este
+    // configurado el proyecto, asi que se prueban los tres.
+    // -----------------------------------------------------------------
+    async function abrirSesionDesdeLink() {
+      const query = new URLSearchParams(window.location.search);
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+      // Si el propio link viene con error (por ejemplo, ya vencido).
+      const errDesc = hash.get('error_description') || query.get('error_description');
+      if (errDesc) return { ok: false, motivo: errDesc };
+
+      // 1) Formato nuevo (PKCE): ?code=...
+      const code = query.get('code');
+      if (code) {
+        const { error: e } = await sb.auth.exchangeCodeForSession(code);
+        return e ? { ok: false, motivo: e.message } : { ok: true };
+      }
+
+      // 2) Formato token_hash: ?token_hash=...&type=recovery
+      const tokenHash = query.get('token_hash') || query.get('token');
+      const tipo = query.get('type');
+      if (tokenHash && (!tipo || tipo === 'recovery')) {
+        const { error: e } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
+        return e ? { ok: false, motivo: e.message } : { ok: true };
+      }
+
+      // 3) Formato clasico: #access_token=...&type=recovery
+      // El cliente de Supabase lo toma solo al cargar la pagina; basta con
+      // preguntar si ya quedo una sesion abierta.
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) return { ok: true };
+
+      return { ok: false, motivo: 'sin-link' };
+    }
+
+    function traducir(m = '') {
+      const t = String(m).toLowerCase();
+      if (t.includes('expired') || t.includes('invalid') || t.includes('otp')) {
+        return 'El link ya venció o se usó antes. Los links duran una hora y sirven una sola vez. Pide uno nuevo desde <a href="login.html">¿Olvidaste tu clave?</a>.';
+      }
+      if (t.includes('same password') || t.includes('should be different')) {
+        return 'La clave nueva tiene que ser distinta a la que tenías antes.';
+      }
+      if (t.includes('weak') || t.includes('at least')) return 'Esa clave es muy débil. Prueba con una más larga.';
+      if (t.includes('failed to fetch') || t.includes('network')) return 'No hay conexión con el servidor. Revisa tu internet y vuelve a intentar.';
+      return 'No se pudo guardar: ' + m;
+    }
+
+    const estado = await abrirSesionDesdeLink();
+
+    if (!estado.ok) {
+      document.getElementById('titulo').textContent = 'No se pudo abrir el link';
+      document.getElementById('bajada').style.display = 'none';
+      if (estado.motivo === 'sin-link') {
+        error('Esta página se abre desde el link que llega al correo. Si olvidaste tu clave, entra a <a href="login.html">la pantalla de ingreso</a> y aprieta «¿Olvidaste tu clave?».');
+      } else {
+        error(traducir(estado.motivo));
+      }
+    } else {
+      form.style.display = '';
+      // Se limpia el link de la barra de direcciones para que no quede
+      // dando vueltas en el historial del navegador.
+      history.replaceState(null, '', window.location.pathname);
+      clave1.focus();
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.innerHTML = '';
+      const v1 = clave1.value;
+      const v2 = clave2.value;
+      if (v1.length < 8) { error('La clave tiene que tener al menos 8 caracteres.'); clave1.focus(); return; }
+      if (v1 !== v2) { error('Las dos claves no son iguales. Escríbelas de nuevo.'); clave2.select(); return; }
+
+      const btn = document.getElementById('btnGuardar');
+      btn.disabled = true;
+      const textoOriginal = btn.textContent;
+      btn.textContent = 'Guardando…';
+
+      const { error: err } = await sb.auth.updateUser({ password: v1 });
+
+      if (err) {
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+        error(traducir(err.message));
+        return;
+      }
+
+      form.style.display = 'none';
+      document.getElementById('titulo').textContent = 'Listo, tu clave quedó cambiada';
+      document.getElementById('bajada').style.display = 'none';
+      ok('Ya puedes usar la clave nueva. Te estamos llevando a la plataforma…');
+      setTimeout(() => { window.location.href = 'mi-semana.html'; }, 1800);
+    });
+  </script>
+</body>
+</html>

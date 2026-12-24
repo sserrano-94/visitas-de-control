@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hoja de la semana — Operaciones Baumsystem</title>
+<link rel="stylesheet" href="style.css?v=20261223" />
+<style>
+  /* ---------- La hoja: se ve en pantalla igual que impresa ---------- */
+  .hoja {
+    background: #fff;
+    padding: 26px 30px 30px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .hoja h2 {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: var(--t-lg);
+    font-weight: bold;
+    margin: 0 0 16px 0;
+    letter-spacing: 0.01em;
+    color: #111;
+  }
+  table.plan {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    border-radius: 0;
+    overflow: visible;
+  }
+  table.plan th, table.plan td {
+    border: 1px solid #c9ccd1;
+    padding: 8px 10px;
+    vertical-align: top;
+    font-size: var(--t-sm);
+    line-height: 1.35;
+  }
+  table.plan thead th {
+    background: #2d5e36;          /* el verde de tu PDF */
+    color: #fff;
+    text-align: center;
+    font-weight: bold;
+    font-size: var(--t-sm);
+  }
+  table.plan thead th.col-sup { width: 13%; }
+  td.sup {
+    font-weight: bold;
+    font-size: var(--t-sm);
+    color: #1a1a1a;
+  }
+  /* un color suave por supervisor, como en tu hoja */
+  tr.f-cesar      td.sup { background: #dce6f1; }
+  tr.f-javier     td.sup { background: #e2efda; }
+  tr.f-esteban    td.sup { background: #fdeada; }
+  tr.f-josemiguel td.sup { background: #ece2f0; }
+  tr.f-sin        td.sup { background: #eef0f2; }
+
+  .vis { margin: 0 0 3px 0; }
+  .vis:last-child { margin-bottom: 0; }
+  .vis b { font-weight: bold; color: #111; }
+  .vis span { color: #6b7280; }
+  .nada { color: #9aa0a6; }
+  .feriado-cab { font-weight: normal; font-size: var(--t-xs); opacity: 0.9; display: block; }
+
+  .barra {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px;
+  }
+  .ayuda {
+    background: #eaf1fb; color: #1c4e91; border-radius: 8px;
+    padding: 10px 13px; font-size: var(--t-sm); line-height: 1.5; margin-bottom: 16px;
+  }
+
+  /* ---------- Impresión: sale solo la hoja, horizontal ---------- */
+  @page { size: A4 landscape; margin: 12mm; }
+  @media print {
+    body { background: #fff; }
+    .topbar, .barra, .ayuda, .week-nav, #msg, .no-imprimir { display: none !important; }
+    main { max-width: none; padding: 0; margin: 0; }
+    .hoja { border: none; border-radius: 0; padding: 0; }
+    .hoja h2 { font-size: 15pt; margin-bottom: 10pt; }
+    table.plan th, table.plan td { font-size: 9pt; padding: 5pt 6pt; }
+    table.plan thead th { font-size: 9.5pt; }
+    table.plan { page-break-inside: auto; }
+    tr { page-break-inside: avoid; }
+    /* que los colores salgan sí o sí en el PDF */
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
+  <main>
+    <h1 class="no-imprimir">Hoja de la semana</h1>
+    <p class="subtitle no-imprimir">La pauta de visitas de los cuatro supervisores, lista para imprimir o mandar como PDF.</p>
+
+    <div class="week-nav">
+      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
+      <strong id="weekLabel"></strong>
+      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
+    </div>
+
+    <div class="barra">
+      <button id="btnPdf">Descargar PDF</button>
+      <button class="secondary" id="btnCompartir" style="display:none;">Mandar por WhatsApp</button>
+      <button class="secondary" id="btnImprimir">Imprimir</button>
+      <button class="secondary" id="btnCopiar">Copiar como texto</button>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:normal;margin:0;">
+        <input type="checkbox" id="chkFeriados" style="width:auto;" />
+        Mostrar también los días feriados
+      </label>
+    </div>
+
+    <div class="ayuda" id="ayuda">
+      <strong>Descargar PDF</strong> te deja el archivo listo para adjuntar en WhatsApp o en un correo.
+      Desde el teléfono aparece además <strong>Mandar por WhatsApp</strong>, que lo comparte sin pasar por Descargas.
+    </div>
+
+    <div id="msg"></div>
+
+    <div class="hoja" id="hoja"></div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    import { sb } from './supabaseClient.js?v=20261223';
+    import { requireAuth, getProfile } from './auth.js?v=20261223';
+    import { renderTopbar } from './nav.js?v=20261223';
+    import { mondayOf, addDays, toISODate, nombreDia, escapeHtml, supervisorClase } from './helpers.js?v=20261223';
+
+    const session = await requireAuth('login.html');
+    if (!session) throw new Error('no-session');
+    const profile = await getProfile();
+    renderTopbar(profile);
+
+    // Feriados de Chile. Si falta alguno se agrega a esta lista y listo.
+    const FERIADOS = new Map([
+      ['2026-01-01','Año Nuevo'], ['2026-04-03','Viernes Santo'], ['2026-04-04','Sábado Santo'],
+      ['2026-05-01','Día del Trabajo'], ['2026-05-21','Glorias Navales'], ['2026-06-21','Pueblos Originarios'],
+      ['2026-06-29','San Pedro y San Pablo'], ['2026-07-16','Virgen del Carmen'],
+      ['2026-08-15','Asunción de la Virgen'], ['2026-09-18','Independencia'], ['2026-09-19','Glorias del Ejército'],
+      ['2026-10-12','Encuentro de Dos Mundos'], ['2026-10-31','Iglesias Evangélicas'],
+      ['2026-11-01','Todos los Santos'], ['2026-12-08','Inmaculada Concepción'], ['2026-12-25','Navidad'],
+      ['2027-01-01','Año Nuevo'], ['2027-03-26','Viernes Santo'], ['2027-03-27','Sábado Santo'],
+      ['2027-05-01','Día del Trabajo'], ['2027-05-21','Glorias Navales'], ['2027-06-21','Pueblos Originarios'],
+      ['2027-06-28','San Pedro y San Pablo'], ['2027-07-16','Virgen del Carmen'],
+      ['2027-08-15','Asunción de la Virgen'], ['2027-09-17','Feriado'], ['2027-09-18','Independencia'],
+      ['2027-09-19','Glorias del Ejército'], ['2027-10-11','Encuentro de Dos Mundos'],
+      ['2027-10-31','Iglesias Evangélicas'], ['2027-11-01','Todos los Santos'],
+      ['2027-12-08','Inmaculada Concepción'], ['2027-12-25','Navidad'],
+    ]);
+
+    const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const MES_CORTO = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+
+    let monday = mondayOf(new Date());
+    let supervisores = [];
+    let visitas = [];
+
+    document.getElementById('prevWeek').addEventListener('click', () => { monday = addDays(monday, -7); cargar(); });
+    document.getElementById('nextWeek').addEventListener('click', () => { monday = addDays(monday, 7); cargar(); });
+    document.getElementById('chkFeriados').addEventListener('change', pintar);
+    document.getElementById('btnPdf').addEventListener('click', () => hacerPdf('descargar'));
+    document.getElementById('btnImprimir').addEventListener('click', () => window.print());
+    document.getElementById('btnCompartir').addEventListener('click', () => hacerPdf('compartir'));
+    document.getElementById('btnCopiar').addEventListener('click', copiar);
+
+    function mostrar(tipo, texto) {
+      document.getElementById('msg').innerHTML =
+        `<div class="msg msg-${tipo === 'error' ? 'error' : 'ok'}">${escapeHtml(texto)}</div>`;
+    }
+
+    // Los días que salen en la hoja: lunes a viernes, sin feriados
+    // (por eso en tu hoja del 21 al 27 no aparecía el viernes 25, Navidad).
+    function diasDeLaHoja() {
+      const verFeriados = document.getElementById('chkFeriados').checked;
+      return [0,1,2,3,4].map((n) => addDays(monday, n))
+        .filter((d) => verFeriados || !FERIADOS.has(toISODate(d)));
+    }
+
+    function tituloHoja() {
+      const dias = diasDeLaHoja();
+      const ini = dias[0] || monday;
+      const fin = dias[dias.length - 1] || addDays(monday, 4);
+      const mismoMes = ini.getMonth() === fin.getMonth();
+      return mismoMes
+        ? `VISITAS CAMPOS SEMANA ${ini.getDate()} AL ${fin.getDate()} ${MES_CORTO[fin.getMonth()]}`
+        : `VISITAS CAMPOS SEMANA ${ini.getDate()} ${MES_CORTO[ini.getMonth()]} AL ${fin.getDate()} ${MES_CORTO[fin.getMonth()]}`;
+    }
+
+    async function cargarSupervisores() {
+      const { data, error } = await sb.from('profiles')
+        .select('id, nombre_completo, rol')
+        .eq('activo', true).eq('rol', 'supervisor')
+        .order('nombre_completo');
+      if (error) { mostrar('error', 'No se pudieron cargar los supervisores: ' + error.message); return; }
+      // Las filas salen en el mismo orden que usas tú en la planilla.
+      // Si entra un supervisor nuevo, se agrega al final de esta lista.
+      const ORDEN = ['Cesar', 'Javier', 'Esteban', 'Jose Miguel'];
+      const puesto = (nom) => {
+        const i = ORDEN.findIndex((x) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').startsWith(x));
+        return i === -1 ? 99 : i;
+      };
+      supervisores = (data || []).sort((a, b) =>
+        puesto(a.nombre_completo) - puesto(b.nombre_completo)
+        || a.nombre_completo.localeCompare(b.nombre_completo));
+    }
+
+    async function cargar() {
+      const viernes = addDays(monday, 4);
+      document.getElementById('weekLabel').textContent =
+        `${monday.getDate()} al ${viernes.getDate()} de ${MESES[viernes.getMonth()]} ${viernes.getFullYear()}`;
+      document.getElementById('msg').innerHTML = '';
+
+      const { data, error } = await sb.from('visitas')
+        .select('fecha_planificada, estado, supervisor_id, campos(nombre, comuna, cliente)')
+        .neq('estado', 'cancelada')
+        .gte('fecha_planificada', toISODate(monday))
+        .lte('fecha_planificada', toISODate(viernes))
+        .order('fecha_planificada');
+      if (error) { mostrar('error', 'No se pudieron cargar las visitas: ' + error.message); return; }
+      visitas = data || [];
+      pintar();
+    }
+
+    function delDia(supId, iso) {
+      return visitas.filter((v) => v.supervisor_id === supId && v.fecha_planificada === iso);
+    }
+
+    function pintar() {
+      const dias = diasDeLaHoja();
+      const cont = document.getElementById('hoja');
+
+      if (!supervisores.length) {
+        cont.innerHTML = '<p class="subtitle">No hay supervisores activos cargados.</p>';
+        return;
+      }
+
+      const anchoDia = Math.floor(87 / Math.max(dias.length, 1));
+      let html = `<h2>${escapeHtml(tituloHoja())}</h2>
+        <table class="plan">
+          <colgroup><col style="width:13%" />${dias.map(() => `<col style="width:${anchoDia}%" />`).join('')}</colgroup>
+          <thead><tr><th class="col-sup">Supervisor</th>`;
+      for (const d of dias) {
+        const fer = FERIADOS.get(toISODate(d));
+        html += `<th>${nombreDia(d)} ${d.getDate()}${fer ? `<span class="feriado-cab">${escapeHtml(fer)}</span>` : ''}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+
+      for (const s of supervisores) {
+        const corto = s.nombre_completo.split(' ')[0]
+          + (s.nombre_completo.startsWith('Jose Miguel') || s.nombre_completo.startsWith('José Miguel') ? ' Miguel' : '');
+        html += `<tr class="f-${supervisorClase(s.nombre_completo)}"><td class="sup">${escapeHtml(corto)}</td>`;
+        for (const d of dias) {
+          const lista = delDia(s.id, toISODate(d));
+          html += '<td>' + (lista.length
+            ? lista.map((v) => {
+                const c = v.campos || {};
+                return `<p class="vis">• <b>${escapeHtml(c.nombre || '')}</b>${c.comuna ? ` <span>(${escapeHtml(c.comuna)})</span>` : ''}</p>`;
+              }).join('')
+            : '<span class="nada">—</span>') + '</td>';
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      cont.innerHTML = html;
+    }
+
+    // ---------------------------------------------------------------
+    // El PDF se arma aquí mismo, no se imprime la pantalla: así sale
+    // un archivo chico, con el texto nítido, y se puede adjuntar
+    // directamente en WhatsApp desde el teléfono.
+    // ---------------------------------------------------------------
+    const COLOR_SUP = {
+      cesar: [220, 230, 241], javier: [226, 239, 218],
+      esteban: [253, 234, 218], josemiguel: [236, 226, 240], sin: [238, 240, 242],
+    };
+
+    function nombreArchivo() {
+      const dias = diasDeLaHoja();
+      const ini = dias[0] || monday;
+      const fin = dias[dias.length - 1] || addDays(monday, 4);
+      const mes = MES_CORTO[fin.getMonth()].toLowerCase();
+      return `Visitas ${ini.getDate()} al ${fin.getDate()} ${mes} ${fin.getFullYear()}.pdf`;
+    }
+
+    function construirPdf() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const dias = diasDeLaHoja();
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text(tituloHoja(), 14, 16);
+
+      const cabeza = [['Supervisor', ...dias.map((d) => `${nombreDia(d)} ${d.getDate()}`)]];
+      const cuerpo = supervisores.map((s) => {
+        const corto = s.nombre_completo.split(' ')[0]
+          + (/^Jos[eé] Miguel/.test(s.nombre_completo) ? ' Miguel' : '');
+        return [corto, ...dias.map((d) => {
+          const lista = delDia(s.id, toISODate(d));
+          if (!lista.length) return '—';
+          return lista.map((v) => {
+            const c = v.campos || {};
+            return '• ' + (c.nombre || '') + (c.comuna ? ` (${c.comuna})` : '');
+          }).join('\n');
+        })];
+      });
+
+      doc.autoTable({
+        head: cabeza, body: cuerpo, startY: 21, theme: 'grid',
+        styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, overflow: 'linebreak',
+                  lineColor: [201, 204, 209], lineWidth: 0.2, valign: 'top' },
+        headStyles: { fillColor: [45, 94, 54], textColor: 255, fontStyle: 'bold',
+                      halign: 'center', fontSize: 8.5 },
+        columnStyles: { 0: { cellWidth: 28, fontStyle: 'bold' } },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 0) {
+            const cls = supervisorClase(supervisores[data.row.index].nombre_completo);
+            data.cell.styles.fillColor = COLOR_SUP[cls] || COLOR_SUP.sin;
+          }
+        },
+      });
+      return doc;
+    }
+
+    async function hacerPdf(modo) {
+      if (!window.jspdf) { mostrar('error', 'No se pudieron cargar las librerías del PDF. Revisa tu conexión y recarga la página.'); return; }
+      if (!supervisores.length) { mostrar('error', 'Todavía no se cargaron los supervisores.'); return; }
+      try {
+        const doc = construirPdf();
+        const archivo = nombreArchivo();
+        if (modo === 'compartir' && navigator.canShare) {
+          const f = new File([doc.output('blob')], archivo, { type: 'application/pdf' });
+          if (navigator.canShare({ files: [f] })) {
+            await navigator.share({ files: [f], title: tituloHoja() });
+            return;
+          }
+        }
+        doc.save(archivo);
+        mostrar('ok', 'Se descargó «' + archivo + '». Ya lo puedes adjuntar en WhatsApp.');
+      } catch (e) {
+        mostrar('error', 'No se pudo armar el PDF: ' + e.message);
+      }
+    }
+
+    // Lo mismo pero en texto, para pegarlo en el grupo de WhatsApp.
+    function textoSemana() {
+      const dias = diasDeLaHoja();
+      const lineas = [`*${tituloHoja()}*`, ''];
+      for (const s of supervisores) {
+        lineas.push(`*${s.nombre_completo}*`);
+        for (const d of dias) {
+          const lista = delDia(s.id, toISODate(d));
+          const detalle = lista.length
+            ? lista.map((v) => `${v.campos?.nombre || ''}${v.campos?.comuna ? ` (${v.campos.comuna})` : ''}`).join(', ')
+            : 'sin visitas';
+          lineas.push(`  ${nombreDia(d)} ${d.getDate()}: ${detalle}`);
+        }
+        lineas.push('');
+      }
+      return lineas.join('\n').trim();
+    }
+
+    async function copiar() {
+      const texto = textoSemana();
+      try {
+        await navigator.clipboard.writeText(texto);
+        mostrar('ok', 'Copiado. Pégalo en WhatsApp.');
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = texto; ta.style.width = '100%'; ta.style.height = '240px';
+        const cont = document.getElementById('msg');
+        cont.innerHTML = '<div class="msg msg-ok">Tu navegador no dejó copiar solo. Selecciona el texto y cópialo con Ctrl+C.</div>';
+        cont.appendChild(ta);
+        ta.select();
+      }
+    }
+
+    // El botón de compartir solo aparece donde el aparato sabe compartir archivos
+    // (teléfonos, básicamente). En el computador no sirve de nada.
+    if (navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })) {
+      document.getElementById('btnCompartir').style.display = '';
+    }
+
+    await cargarSupervisores();
+    await cargar();
+  </script>
+</body>
+</html>
