@@ -180,6 +180,21 @@
     margin-bottom: 18px;
   }
   .aviso-error { background: #fdecea; color: var(--danger); border: 1px solid #f5c6c2; }
+  .aviso-ok { background: #eaf5ea; color: #2e7d32; border: 1px solid #c3e0c4; }
+  .aviso a { color: inherit; font-weight: 600; }
+
+  .olvide-linea { margin: 16px 0 0 0; text-align: center; }
+  .link-btn {
+    background: none;
+    border: none;
+    padding: 6px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: var(--azul);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .link-btn:hover { color: #163a58; }
 
   .pie-acceso {
     margin-top: 26px;
@@ -238,10 +253,12 @@
     </section>
 
     <section class="acceso">
-      <h1>Ingresar</h1>
-      <p class="bajada">Usa el correo y la clave que te entregó el administrador.</p>
+      <h1 id="tituloAcceso">Ingresar</h1>
 
       <div id="msg"></div>
+
+      <div id="panelIngreso">
+      <p class="bajada">Usa el correo y la clave que te entregó el administrador.</p>
 
       <form id="loginForm" novalidate>
         <div class="campo">
@@ -259,8 +276,28 @@
         <button type="submit" class="entrar" id="btnEntrar">Ingresar</button>
       </form>
 
+      <p class="olvide-linea">
+        <button type="button" class="link-btn" id="btnOlvide">¿Olvidaste tu clave?</button>
+      </p>
+      </div>
+
+      <!-- Aparece solo al apretar el link de arriba -->
+      <div id="panelOlvide" style="display:none;">
+        <p class="bajada">Escribe tu correo y te llega un link para poner una clave nueva.</p>
+        <form id="olvideForm" novalidate>
+          <div class="campo">
+            <label for="emailOlvide">Correo</label>
+            <input type="email" id="emailOlvide" autocomplete="username" placeholder="nombre@baumsystem.com" />
+          </div>
+          <button type="submit" class="entrar" id="btnEnviarLink">Mandarme el link</button>
+        </form>
+        <p class="olvide-linea">
+          <button type="button" class="link-btn" id="btnVolverLogin">← Volver a ingresar</button>
+        </p>
+      </div>
+
       <p class="pie-acceso">
-        Si no tienes cuenta o se te olvidó la clave, pídele al administrador que te la cree o la restablezca.
+        Si no tienes cuenta, pídele al administrador que te la cree.
       </p>
     </section>
   </div>
@@ -287,13 +324,65 @@
     function error(texto) {
       msg.innerHTML = `<div class="aviso aviso-error">${texto}</div>`;
     }
+    function ok(texto) {
+      msg.innerHTML = `<div class="aviso aviso-ok">${texto}</div>`;
+    }
+
+    // ---------------------------------------------------------------
+    // "¿Olvidaste tu clave?"
+    // Manda un correo con un link que lleva a nueva-clave.html.
+    // El link se arma desde la dirección actual, así sirve igual en
+    // GitHub Pages, en un dominio propio o probando en el computador.
+    // ---------------------------------------------------------------
+    const panelIngreso = document.getElementById('panelIngreso');
+    const panelOlvide = document.getElementById('panelOlvide');
+    const tituloAcceso = document.getElementById('tituloAcceso');
+
+    function verPanel(cual) {
+      const olvide = cual === 'olvide';
+      panelIngreso.style.display = olvide ? 'none' : '';
+      panelOlvide.style.display = olvide ? '' : 'none';
+      tituloAcceso.textContent = olvide ? 'Recuperar la clave' : 'Ingresar';
+      msg.innerHTML = '';
+      if (olvide) {
+        const escrito = document.getElementById('email').value.trim();
+        if (escrito) document.getElementById('emailOlvide').value = escrito;
+        document.getElementById('emailOlvide').focus();
+      }
+    }
+
+    document.getElementById('btnOlvide').addEventListener('click', () => verPanel('olvide'));
+    document.getElementById('btnVolverLogin').addEventListener('click', () => verPanel('ingreso'));
+
+    document.getElementById('olvideForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const correo = document.getElementById('emailOlvide').value.trim();
+      if (!correo || !correo.includes('@')) { error('Escribe tu correo completo.'); return; }
+
+      const btnLink = document.getElementById('btnEnviarLink');
+      btnLink.disabled = true;
+      const textoBtn = btnLink.textContent;
+      btnLink.textContent = 'Enviando…';
+
+      const destino = new URL('nueva-clave.html', window.location.href).href;
+      const { error: err } = await sb.auth.resetPasswordForEmail(correo, { redirectTo: destino });
+
+      btnLink.disabled = false;
+      btnLink.textContent = textoBtn;
+
+      if (err) { error(traducir(err.message)); return; }
+      // A propósito no se dice si el correo existe o no: así nadie puede
+      // averiguar quién tiene cuenta probando direcciones.
+      ok('Si ese correo tiene cuenta, ya le llegó el link para poner una clave nueva. Revisa también la carpeta de spam. El link dura una hora.');
+    });
 
     // Los mensajes de Supabase vienen en inglés; se traducen los más comunes.
     function traducir(m = '') {
       const t = m.toLowerCase();
       if (t.includes('invalid login credentials')) return 'El correo o la clave no son correctos.';
       if (t.includes('email not confirmed')) return 'Tu cuenta todavía no está confirmada. Avísale al administrador.';
-      if (t.includes('too many requests') || t.includes('rate limit')) return 'Demasiados intentos seguidos. Espera un momento y vuelve a probar.';
+      if (t.includes('too many requests') || t.includes('rate limit') || t.includes('security purposes')) return 'Demasiados intentos seguidos. Espera un momento y vuelve a probar.';
+      if (t.includes('not authorized')) return 'El servidor de correo todavía no está configurado para mandar a esa dirección. Avísale al administrador.';
       if (t.includes('failed to fetch') || t.includes('network')) return 'No hay conexión con el servidor. Revisa tu internet y vuelve a intentar.';
       return 'No se pudo ingresar: ' + m;
     }
