@@ -102,7 +102,9 @@
 
     <div class="barra">
       <button id="btnPdf">Descargar PDF</button>
-      <button class="secondary" id="btnCopiar">Copiar para WhatsApp</button>
+      <button class="secondary" id="btnCompartir" style="display:none;">Mandar por WhatsApp</button>
+      <button class="secondary" id="btnImprimir">Imprimir</button>
+      <button class="secondary" id="btnCopiar">Copiar como texto</button>
       <label style="display:flex;align-items:center;gap:6px;font-weight:normal;margin:0;">
         <input type="checkbox" id="chkFeriados" style="width:auto;" />
         Mostrar también los días feriados
@@ -110,8 +112,8 @@
     </div>
 
     <div class="ayuda" id="ayuda">
-      Al apretar <strong>Descargar PDF</strong> se abre la ventana de impresión: elige
-      <strong>«Guardar como PDF»</strong> como destino y listo. Sale horizontal y con los colores.
+      <strong>Descargar PDF</strong> te deja el archivo listo para adjuntar en WhatsApp o en un correo.
+      Desde el teléfono aparece además <strong>Mandar por WhatsApp</strong>, que lo comparte sin pasar por Descargas.
     </div>
 
     <div id="msg"></div>
@@ -119,6 +121,8 @@
     <div class="hoja" id="hoja"></div>
   </main>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
     import { sb } from './supabaseClient.js?v=20261223';
@@ -158,7 +162,9 @@
     document.getElementById('prevWeek').addEventListener('click', () => { monday = addDays(monday, -7); cargar(); });
     document.getElementById('nextWeek').addEventListener('click', () => { monday = addDays(monday, 7); cargar(); });
     document.getElementById('chkFeriados').addEventListener('change', pintar);
-    document.getElementById('btnPdf').addEventListener('click', () => window.print());
+    document.getElementById('btnPdf').addEventListener('click', () => hacerPdf('descargar'));
+    document.getElementById('btnImprimir').addEventListener('click', () => window.print());
+    document.getElementById('btnCompartir').addEventListener('click', () => hacerPdf('compartir'));
     document.getElementById('btnCopiar').addEventListener('click', copiar);
 
     function mostrar(tipo, texto) {
@@ -262,6 +268,84 @@
       cont.innerHTML = html;
     }
 
+    // ---------------------------------------------------------------
+    // El PDF se arma aquí mismo, no se imprime la pantalla: así sale
+    // un archivo chico, con el texto nítido, y se puede adjuntar
+    // directamente en WhatsApp desde el teléfono.
+    // ---------------------------------------------------------------
+    const COLOR_SUP = {
+      cesar: [220, 230, 241], javier: [226, 239, 218],
+      esteban: [253, 234, 218], josemiguel: [236, 226, 240], sin: [238, 240, 242],
+    };
+
+    function nombreArchivo() {
+      const dias = diasDeLaHoja();
+      const ini = dias[0] || monday;
+      const fin = dias[dias.length - 1] || addDays(monday, 4);
+      const mes = MES_CORTO[fin.getMonth()].toLowerCase();
+      return `Visitas ${ini.getDate()} al ${fin.getDate()} ${mes} ${fin.getFullYear()}.pdf`;
+    }
+
+    function construirPdf() {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const dias = diasDeLaHoja();
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text(tituloHoja(), 14, 16);
+
+      const cabeza = [['Supervisor', ...dias.map((d) => `${nombreDia(d)} ${d.getDate()}`)]];
+      const cuerpo = supervisores.map((s) => {
+        const corto = s.nombre_completo.split(' ')[0]
+          + (/^Jos[eé] Miguel/.test(s.nombre_completo) ? ' Miguel' : '');
+        return [corto, ...dias.map((d) => {
+          const lista = delDia(s.id, toISODate(d));
+          if (!lista.length) return '—';
+          return lista.map((v) => {
+            const c = v.campos || {};
+            return '• ' + (c.nombre || '') + (c.comuna ? ` (${c.comuna})` : '');
+          }).join('\n');
+        })];
+      });
+
+      doc.autoTable({
+        head: cabeza, body: cuerpo, startY: 21, theme: 'grid',
+        styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, overflow: 'linebreak',
+                  lineColor: [201, 204, 209], lineWidth: 0.2, valign: 'top' },
+        headStyles: { fillColor: [45, 94, 54], textColor: 255, fontStyle: 'bold',
+                      halign: 'center', fontSize: 8.5 },
+        columnStyles: { 0: { cellWidth: 28, fontStyle: 'bold' } },
+        didParseCell: (data) => {
+          if (data.section === 'body' && data.column.index === 0) {
+            const cls = supervisorClase(supervisores[data.row.index].nombre_completo);
+            data.cell.styles.fillColor = COLOR_SUP[cls] || COLOR_SUP.sin;
+          }
+        },
+      });
+      return doc;
+    }
+
+    async function hacerPdf(modo) {
+      if (!window.jspdf) { mostrar('error', 'No se pudieron cargar las librerías del PDF. Revisa tu conexión y recarga la página.'); return; }
+      if (!supervisores.length) { mostrar('error', 'Todavía no se cargaron los supervisores.'); return; }
+      try {
+        const doc = construirPdf();
+        const archivo = nombreArchivo();
+        if (modo === 'compartir' && navigator.canShare) {
+          const f = new File([doc.output('blob')], archivo, { type: 'application/pdf' });
+          if (navigator.canShare({ files: [f] })) {
+            await navigator.share({ files: [f], title: tituloHoja() });
+            return;
+          }
+        }
+        doc.save(archivo);
+        mostrar('ok', 'Se descargó «' + archivo + '». Ya lo puedes adjuntar en WhatsApp.');
+      } catch (e) {
+        mostrar('error', 'No se pudo armar el PDF: ' + e.message);
+      }
+    }
+
     // Lo mismo pero en texto, para pegarlo en el grupo de WhatsApp.
     function textoSemana() {
       const dias = diasDeLaHoja();
@@ -293,6 +377,12 @@
         cont.appendChild(ta);
         ta.select();
       }
+    }
+
+    // El botón de compartir solo aparece donde el aparato sabe compartir archivos
+    // (teléfonos, básicamente). En el computador no sirve de nada.
+    if (navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })) {
+      document.getElementById('btnCompartir').style.display = '';
     }
 
     await cargarSupervisores();
