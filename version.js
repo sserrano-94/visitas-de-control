@@ -10,4 +10,4 @@
 //   2. Se sube TAMBIEN este, con la fecha de hoy.
 // Y listo: nadie queda con la version anterior.
 // =========================================================
-export const V = '20261228';
+export const V = '20261229';

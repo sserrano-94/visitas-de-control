@@ -43,19 +43,18 @@
 
     const esAdmin = profile.rol === 'admin';
     // Un administrador puede mirar la semana de VARIOS supervisores a la vez.
-    // "viendo" es la lista de los que están marcados; un supervisor siempre
-    // es él mismo y no ve los botones.
+    // En las pastillas SOLO salen los supervisores: los administradores no
+    // tienen visitas propias. Un supervisor se ve a sí mismo y no ve pastillas.
     let personas = [{ id: profile.id, nombre_completo: profile.nombre_completo }];
     let viendo = [profile.id];
     let monday = mondayOf(new Date());
 
     const nombreDe = (id) => personas.find((p) => p.id === id)?.nombre_completo || '';
-    const soloYo = () => viendo.length === 1 && viendo[0] === profile.id;
 
     function pintarEncabezado() {
       const t = document.getElementById('titulo');
       const sub = document.getElementById('subtitle');
-      if (!esAdmin || soloYo()) {
+      if (!esAdmin) {
         t.textContent = 'Mi semana';
         sub.textContent = `Visitas asignadas a ${profile.nombre_completo}.`;
         return;
@@ -66,7 +65,10 @@
         return;
       }
       const nombres = viendo.map(nombreDe);
-      t.textContent = viendo.length === 1 ? `Semana de ${nombres[0]}` : `Semana de ${viendo.length} supervisores`;
+      const todos = viendo.length === personas.length;
+      t.textContent = viendo.length === 1
+        ? `Semana de ${nombres[0]}`
+        : (todos ? 'Semana de todos los supervisores' : `Semana de ${viendo.length} supervisores`);
       sub.textContent = viendo.length === 1
         ? `Así ve ${nombres[0]} su semana. Lo que marques queda guardado a su nombre.`
         : `Viendo a ${nombres.join(', ')}. Cada visita dice de quién es.`;
@@ -74,9 +76,11 @@
 
     async function cargarPersonas() {
       if (!esAdmin) { pintarEncabezado(); return; }
+      // Solo supervisores: los administradores no tienen visitas a su nombre.
       const { data, error } = await sb.from('profiles')
         .select('id, nombre_completo, rol')
         .eq('activo', true)
+        .eq('rol', 'supervisor')
         .order('nombre_completo');
       if (error) {
         document.getElementById('msg').innerHTML =
@@ -85,6 +89,8 @@
         return;
       }
       personas = data || [];
+      // Un administrador parte viendo a TODOS los supervisores.
+      viendo = personas.map((p) => p.id);
       document.getElementById('cardVer').style.display = '';
       pintarBotonesSup();
       pintarEncabezado();
