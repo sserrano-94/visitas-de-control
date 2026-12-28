@@ -304,8 +304,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
     document.getElementById('anio').textContent = new Date().getFullYear();
 
     const form = document.getElementById('loginForm');

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Plantilla mensual — Control de Visitas</title>
-<link rel="stylesheet" href="style.css?v=20261223" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -14,9 +14,9 @@
     <p class="subtitle">Arma el mes completo de una vez, respetando las rutas, las metas de cada campo y los días que cada supervisor no está disponible.</p>
 
     <div class="week-nav">
-      <button class="secondary" id="prevMes">← <span class="solo-ancho">Mes anterior</span></button>
+      <button class="secondary nav-chica" id="prevMes" title="Anterior">← Anterior</button>
       <strong id="mesLabel"></strong>
-      <button class="secondary" id="nextMes"><span class="solo-ancho">Mes siguiente</span> →</button>
+      <button class="secondary nav-chica" id="nextMes" title="Siguiente">Siguiente →</button>
     </div>
 
     <div id="msg"></div>
@@ -65,11 +65,11 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-    import { requireAdmin } from './auth.js?v=20261223';
-    import { renderTopbar } from './nav.js?v=20261223';
-    import { toISODate, nombreDia, supervisorClase, escapeHtml, confirmar } from './helpers.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAdmin } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { toISODate, nombreDia, supervisorClase, escapeHtml, confirmar } = await import(`./helpers.js?v=${V}`);
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
     renderTopbar(profile);

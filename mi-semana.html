@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Mi semana — Control de Visitas</title>
-<link rel="stylesheet" href="style.css?v=20261223" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -15,14 +15,14 @@
 
     <!-- Sólo los administradores ven este selector. -->
     <div class="linea-ver" id="cardVer" style="display:none;">
-      <label for="fVer">Ver la semana de</label>
-      <select id="fVer"></select>
+      <span class="ver-label">Ver la semana de</span>
+      <div class="filtro-sup-row" id="fVer"></div>
     </div>
 
     <div class="week-nav">
-      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
+      <button class="secondary nav-chica" id="prevWeek" title="Anterior">← Anterior</button>
       <strong id="weekLabel"></strong>
-      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
+      <button class="secondary nav-chica" id="nextWeek" title="Siguiente">Siguiente →</button>
     </div>
 
     <div id="msg"></div>
@@ -31,31 +31,45 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-    import { requireAuth, getProfile } from './auth.js?v=20261223';
-    import { renderTopbar } from './nav.js?v=20261223';
-    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml, aviso } from './helpers.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAuth, getProfile } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, badgeSupervisor, escapeHtml, aviso, supervisorClase } = await import(`./helpers.js?v=${V}`);
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
     const profile = await getProfile();
     renderTopbar(profile);
 
     const esAdmin = profile.rol === 'admin';
-    // "viendo" es de quién se está mostrando la semana. Para un supervisor
-    // siempre es él mismo; un administrador puede cambiarlo con el selector.
-    let viendo = { id: profile.id, nombre_completo: profile.nombre_completo };
+    // Un administrador puede mirar la semana de VARIOS supervisores a la vez.
+    // "viendo" es la lista de los que están marcados; un supervisor siempre
+    // es él mismo y no ve los botones.
+    let personas = [{ id: profile.id, nombre_completo: profile.nombre_completo }];
+    let viendo = [profile.id];
     let monday = mondayOf(new Date());
 
-    function esOtro() { return viendo.id !== profile.id; }
+    const nombreDe = (id) => personas.find((p) => p.id === id)?.nombre_completo || '';
+    const soloYo = () => viendo.length === 1 && viendo[0] === profile.id;
 
     function pintarEncabezado() {
-      document.getElementById('titulo').textContent = esOtro()
-        ? `Semana de ${viendo.nombre_completo}`
-        : 'Mi semana';
-      document.getElementById('subtitle').textContent = esOtro()
-        ? `Así ve ${viendo.nombre_completo} su semana. Lo que marques queda guardado a su nombre.`
-        : `Visitas asignadas a ${profile.nombre_completo}.`;
+      const t = document.getElementById('titulo');
+      const sub = document.getElementById('subtitle');
+      if (!esAdmin || soloYo()) {
+        t.textContent = 'Mi semana';
+        sub.textContent = `Visitas asignadas a ${profile.nombre_completo}.`;
+        return;
+      }
+      if (viendo.length === 0) {
+        t.textContent = 'Mi semana';
+        sub.textContent = 'Marca al menos un supervisor para ver su semana.';
+        return;
+      }
+      const nombres = viendo.map(nombreDe);
+      t.textContent = viendo.length === 1 ? `Semana de ${nombres[0]}` : `Semana de ${viendo.length} supervisores`;
+      sub.textContent = viendo.length === 1
+        ? `Así ve ${nombres[0]} su semana. Lo que marques queda guardado a su nombre.`
+        : `Viendo a ${nombres.join(', ')}. Cada visita dice de quién es.`;
     }
 
     async function cargarPersonas() {
@@ -70,22 +84,41 @@
         pintarEncabezado();
         return;
       }
-      const personas = data || [];
+      personas = data || [];
       document.getElementById('cardVer').style.display = '';
-      const sel = document.getElementById('fVer');
-      sel.innerHTML = personas.map((p) => {
-        const etiqueta = p.id === profile.id ? `${p.nombre_completo} (yo)` : p.nombre_completo;
-        return `<option value="${p.id}">${escapeHtml(etiqueta)}</option>`;
-      }).join('');
-      sel.value = profile.id;
-      sel.addEventListener('change', () => {
-        const p = personas.find((x) => x.id === sel.value);
-        if (!p) return;
-        viendo = { id: p.id, nombre_completo: p.nombre_completo };
+      pintarBotonesSup();
+      pintarEncabezado();
+    }
+
+    // Una pastilla por persona: se aprieta para sumarla o sacarla.
+    function pintarBotonesSup() {
+      const cont = document.getElementById('fVer');
+      cont.innerHTML = '';
+      for (const p of personas) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'filtro-sup ' + supervisorClase(p.nombre_completo) + (viendo.includes(p.id) ? ' activo' : '');
+        b.textContent = p.id === profile.id ? `${p.nombre_completo.split(' ')[0]} (yo)` : p.nombre_completo;
+        b.addEventListener('click', () => {
+          viendo = viendo.includes(p.id) ? viendo.filter((x) => x !== p.id) : [...viendo, p.id];
+          pintarBotonesSup();
+          pintarEncabezado();
+          cargar();
+        });
+        cont.appendChild(b);
+      }
+      const todos = document.createElement('button');
+      todos.type = 'button';
+      todos.className = 'filtro-sup todos';
+      const estanTodos = viendo.length === personas.length;
+      todos.textContent = estanTodos ? 'Ninguno' : 'Todos';
+      todos.addEventListener('click', () => {
+        viendo = estanTodos ? [] : personas.map((p) => p.id);
+        pintarBotonesSup();
         pintarEncabezado();
         cargar();
       });
-      pintarEncabezado();
+      cont.appendChild(todos);
     }
 
     document.getElementById('prevWeek').addEventListener('click', () => { monday = addDays(monday, -7); cargar(); });
@@ -97,10 +130,14 @@
       const msg = document.getElementById('msg');
       msg.innerHTML = '';
 
+      if (!viendo.length) {
+        document.getElementById('dias').innerHTML = '<p class="subtitle">Marca al menos un supervisor arriba.</p>';
+        return;
+      }
       const { data, error } = await sb
         .from('visitas')
-        .select('id, fecha_planificada, fecha_realizada, estado, notas, campos(nombre, zona, comuna, superficie_ha, meta_mensual)')
-        .eq('supervisor_id', viendo.id)
+        .select('id, fecha_planificada, fecha_realizada, estado, notas, supervisor_id, campos(nombre, zona, comuna, superficie_ha, meta_mensual)')
+        .in('supervisor_id', viendo)
         .gte('fecha_planificada', toISODate(monday))
         .lte('fecha_planificada', toISODate(friday))
         .order('fecha_planificada', { ascending: true });
@@ -129,15 +166,23 @@
           // Así cada visita es un bloque que se acomoda solo al ancho.
           card.className = 'card dia-card';
           card.innerHTML = `<h2>${nombreDia(dia)} ${fechaCorta(dia)}</h2>`;
-          for (const v of delDia) {
+          const variosSup = viendo.length > 1;
+          const ordenados = variosSup
+            ? [...delDia].sort((a, b) => viendo.indexOf(a.supervisor_id) - viendo.indexOf(b.supervisor_id))
+            : delDia;
+          for (const v of ordenados) {
             const campo = v.campos || {};
             const fila = document.createElement('div');
             fila.className = 'visita';
+            const quien = variosSup
+              ? `<span class="badge badge-${supervisorClase(nombreDe(v.supervisor_id))}">${escapeHtml(nombreDe(v.supervisor_id).split(' ')[0])}</span>`
+              : '';
             fila.innerHTML = `
               <div class="visita-campo">
                 <strong>${escapeHtml(campo.nombre)}</strong>
                 <span class="visita-sub">${escapeHtml(campo.comuna || campo.zona || '')}</span>
               </div>
+              ${quien}
               <span class="estado-${v.estado}">${v.estado}</span>`;
             const acciones = document.createElement('div');
             acciones.className = 'acc-visita';

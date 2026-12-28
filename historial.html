@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Historial — Control de Visitas</title>
-<link rel="stylesheet" href="style.css?v=20261223" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -39,9 +39,9 @@
     <div id="msg"></div>
 
     <div class="week-nav">
-      <button class="secondary" id="prevMes">← <span class="solo-ancho">Mes anterior</span></button>
+      <button class="secondary nav-chica" id="prevMes" title="Anterior">← Anterior</button>
       <strong id="mesLabel"></strong>
-      <button class="secondary" id="nextMes"><span class="solo-ancho">Mes siguiente</span> →</button>
+      <button class="secondary nav-chica" id="nextMes" title="Siguiente">Siguiente →</button>
     </div>
 
     <div class="calendario-mes" id="calendarioMes"></div>
@@ -55,9 +55,9 @@
     </table>
 
     <div class="week-nav" style="margin-top:26px;">
-      <button class="secondary" id="prevSemana">← <span class="solo-ancho">Semana anterior</span></button>
+      <button class="secondary nav-chica" id="prevSemana" title="Anterior">← Anterior</button>
       <strong id="semanaLabel"></strong>
-      <button class="secondary" id="nextSemana"><span class="solo-ancho">Semana siguiente</span> →</button>
+      <button class="secondary nav-chica" id="nextSemana" title="Siguiente">Siguiente →</button>
     </div>
     <p class="subtitle">Día por día, la semana completa. Al apretar un día del calendario, se muestra la semana de ese día.</p>
     <div id="detalleSemana"></div>
@@ -65,11 +65,11 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-    import { requireAuth, getProfile } from './auth.js?v=20261223';
-    import { renderTopbar } from './nav.js?v=20261223';
-    import { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } from './helpers.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAuth, getProfile } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { badgeSupervisor, escapeHtml, toISODate, supervisorClase, mondayOf, addDays, nombreDia, fechaCorta, rangoSemanaTexto } = await import(`./helpers.js?v=${V}`);
     const session = await requireAuth('login.html');
     if (!session) throw new Error('no-session');
     const profile = await getProfile();

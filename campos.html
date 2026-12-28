@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Campos — Control de Visitas</title>
-<link rel="stylesheet" href="style.css?v=20261223" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -97,11 +97,11 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-    import { requireAdmin } from './auth.js?v=20261223';
-    import { renderTopbar } from './nav.js?v=20261223';
-    import { escapeHtml, aviso, confirmar } from './helpers.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAdmin } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { escapeHtml, aviso, confirmar } = await import(`./helpers.js?v=${V}`);
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
     renderTopbar(profile);

@@ -882,3 +882,26 @@ button.enlace:hover { background: none; color: var(--primary-dark); }
   .week-nav strong { font-size: var(--t-sm); flex: 1 1 auto; text-align: center; }
   .week-nav button { padding: 8px 14px; }
 }
+
+/* Botones de anterior / siguiente: chicos, no compiten con lo importante. */
+button.nav-chica {
+  padding: 5px 11px;
+  font-size: var(--t-xs);
+  background: #e9edf1;
+  color: #4b5563;
+  border: 1px solid var(--border);
+}
+button.nav-chica:hover { background: #dde3e9; color: var(--text); }
+
+/* Mi semana: la fila de personas que se pueden mirar a la vez */
+.ver-label {
+  font-size: var(--t-sm); color: var(--muted); font-weight: 600;
+  margin-right: 4px; white-space: nowrap;
+}
+.linea-ver .filtro-sup-row { margin: 0; }
+.filtro-sup.todos {
+  background: #fff; color: var(--muted);
+  border: 1px solid var(--border); opacity: 1; font-weight: 600;
+}
+.filtro-sup.todos:hover { background: #f1f4f7; color: var(--text); }
+.visita .badge { font-size: var(--t-xs); padding: 1px 8px; }

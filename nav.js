@@ -1,5 +1,5 @@
-import { logout } from './auth.js?v=20261223';
-
+const { V } = await import('./version.js?t=' + Date.now());
+const { logout } = await import(`./auth.js?v=${V}`);
 // Todos los archivos viven en la misma carpeta, así que los links son directos.
 //
 // El menú de arriba tiene POCAS entradas a propósito: cada una abre una

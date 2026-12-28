@@ -1,5 +1,5 @@
-import { sb } from './supabaseClient.js?v=20261223';
-
+const { V } = await import('./version.js?t=' + Date.now());
+const { sb } = await import(`./supabaseClient.js?v=${V}`);
 // Redirige a login si no hay sesión. `loginPath` es la ruta relativa
 // a login.html desde la página que llama (por eso cada página la pasa).
 export async function requireAuth(loginPath = 'login.html') {

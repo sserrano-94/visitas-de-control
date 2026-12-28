@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Planificador semanal — Control de Visitas</title>
-<link rel="stylesheet" href="style.css?v=20261223" />
+<link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="topbar" id="topbar"></div>
@@ -14,9 +14,9 @@
     <p class="subtitle">Arma la semana de cada supervisor. Filtra por supervisor para ver (y poder capturar/enviar) solo su semana.</p>
 
     <div class="week-nav">
-      <button class="secondary" id="prevWeek">← <span class="solo-ancho">Semana anterior</span></button>
+      <button class="secondary nav-chica" id="prevWeek" title="Anterior">← Anterior</button>
       <strong id="weekLabel"></strong>
-      <button class="secondary" id="nextWeek"><span class="solo-ancho">Semana siguiente</span> →</button>
+      <button class="secondary nav-chica" id="nextWeek" title="Siguiente">Siguiente →</button>
     </div>
 
     <div id="msg"></div>
@@ -57,11 +57,11 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module">
-    import { sb } from './supabaseClient.js?v=20261223';
-    import { requireAdmin } from './auth.js?v=20261223';
-    import { renderTopbar } from './nav.js?v=20261223';
-    import { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, supervisorClase, escapeHtml, aviso, confirmar } from './helpers.js?v=20261223';
-
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAdmin } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { mondayOf, addDays, diasHabiles, nombreDia, fechaCorta, toISODate, rangoSemanaTexto, supervisorClase, escapeHtml, aviso, confirmar } = await import(`./helpers.js?v=${V}`);
     const profile = await requireAdmin('mi-semana.html', 'login.html');
     if (!profile) throw new Error('no-admin');
     renderTopbar(profile);
