@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bono de supervisores — Control de Visitas</title>
+<link rel="stylesheet" href="style.css" />
+<style>
+  .periodo-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .pestanas { display:flex; gap:4px; flex-wrap:wrap; border-bottom:2px solid var(--border); margin:18px 0 16px; }
+  .pestanas button {
+    background:none; border:none; border-bottom:3px solid transparent; margin-bottom:-2px;
+    padding:9px 14px; font-size:var(--t-sm); font-weight:600; color:var(--muted); border-radius:0;
+  }
+  .pestanas button:hover { color:var(--text); background:#f1f4f7; }
+  .pestanas button.activa { color:var(--verde); border-bottom-color:var(--verde); background:none; }
+  .hoja { display:none; }
+  .hoja.activa { display:block; }
+
+  table.kpi td input, table.kpi td select { width:100%; padding:4px 6px; font-size:var(--t-sm); }
+  table.kpi td.num input { text-align:right; }
+  table.kpi th { font-size:var(--t-xs); }
+  table.kpi td, table.kpi th { padding:5px 7px; }
+  .se-llena { background:#fffbe9; }
+
+  .puntaje { font-weight:700; }
+  .p-1   { color:#2e7d32; }
+  .p-med { color:#b8860b; }
+  .p-0   { color:#b3261e; }
+  .p-sin { color:var(--muted); font-weight:400; }
+
+  .barra { height:7px; border-radius:4px; background:#e6eaee; overflow:hidden; min-width:70px; }
+  .barra > span { display:block; height:100%; background:var(--verde); }
+
+  .ayuda { font-size:var(--t-xs); color:var(--muted); margin:-6px 0 14px; max-width:70ch; }
+  .guardado { font-size:var(--t-xs); color:#2e7d32; margin-left:8px; }
+  .mes-grupo td { background:#f1f4f7; font-weight:600; font-size:var(--t-xs); }
+  .total-fila td { border-top:2px solid var(--border); font-weight:700; }
+  @media (max-width:560px) { .tabla-ancha { overflow-x:auto; } }
+</style>
+</head>
+<body>
+  <div class="topbar" id="topbar"></div>
+  <div id="subnav"></div>
+  <main>
+    <h1>Bono de supervisores</h1>
+    <p class="subtitle" id="subtitle">Se calcula solo con lo que cargues abajo.</p>
+
+    <div class="periodo-bar">
+      <span class="ver-label">Período</span>
+      <select id="fPeriodo" style="max-width:220px;"></select>
+      <button class="secondary nav-chica" id="btnNuevoAnio" title="Agregar el año siguiente">+ Año</button>
+      <span id="msg"></span>
+    </div>
+
+    <div class="pestanas" id="pestanas">
+      <button data-hoja="resumen" class="activa">Resumen</button>
+      <button data-hoja="campos">Campos</button>
+      <button data-hoja="meses">Mes a mes</button>
+      <button data-hoja="evaluacion">Evaluación</button>
+      <button data-hoja="reglas">Reglas</button>
+    </div>
+
+    <!-- ================= RESUMEN ================= -->
+    <section class="hoja activa" id="hoja-resumen">
+      <div class="tabla-ancha">
+        <table class="kpi" id="tResumen">
+          <thead><tr>
+            <th>Supervisor</th><th>Dashboard</th><th>Reportes</th><th>Crecimiento</th>
+            <th>Camioneta</th><th>Desempeño</th><th>Bono</th><th style="width:110px;"></th><th>Estado</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="ayuda" id="ayudaResumen"></p>
+      <h2>Qué le falta a cada uno</h2>
+      <div id="faltantes"></div>
+    </section>
+
+    <!-- ================= CAMPOS ================= -->
+    <section class="hoja" id="hoja-campos">
+      <p class="ayuda">
+        Cuántos sectores se podían medir en el semestre, cuántos se midieron y cuántos los midió
+        el casetero. Un campo cumple cuando se midió al menos el <b id="rMedido"></b> de lo
+        posible <b>y</b> el <b id="rCampo"></b> de esas mediciones las hizo el campo.
+        Estos números salen de Baumsystem; si corriges uno a mano queda marcado.
+      </p>
+      <div class="form-row" style="max-width:340px;">
+        <div><input type="text" id="buscarCampo" placeholder="Buscar campo o supervisor…" /></div>
+      </div>
+      <div class="tabla-ancha">
+        <table class="kpi" id="tCampos">
+          <thead><tr>
+            <th>Campo</th><th>Supervisor</th><th style="width:85px;">Medibles</th>
+            <th style="width:85px;">Hechas</th><th style="width:95px;">Por el campo</th>
+            <th>% medido</th><th>% del campo</th><th>¿Cumple?</th><th>Origen</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="ayuda" id="sinCampos"></p>
+    </section>
+
+    <!-- ================= MES A MES ================= -->
+    <section class="hoja" id="hoja-meses">
+      <p class="ayuda">
+        Un renglón por supervisor y por mes. <b>Días de reporte</b> es el promedio de días que se
+        demoró en mandar el reporte después de la visita. La camioneta se anula entera si en
+        algún mes hubo <b id="rExcesos"></b> o más excesos de velocidad.
+      </p>
+      <div class="tabla-ancha">
+        <table class="kpi" id="tMeses">
+          <thead><tr>
+            <th>Mes</th><th>Supervisor</th><th style="width:110px;">Días de reporte</th>
+            <th style="width:95px;">Excesos</th><th style="width:95px;">Choques</th>
+            <th style="width:120px;">¿Limpia?</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= EVALUACIÓN ================= -->
+    <section class="hoja" id="hoja-evaluacion">
+      <p class="ayuda">
+        Nota de 1 a 5 en cada aspecto. El promedio de 4 o más paga el 100% del indicador,
+        de 3 a 3,9 paga la mitad, y bajo 3 no paga. Se calcula cuando están las seis notas.
+      </p>
+      <div class="tabla-ancha">
+        <table class="kpi" id="tEval">
+          <thead><tr>
+            <th>Supervisor</th><th>Planificación</th><th>Calidad de reportes</th>
+            <th>Relación con el cliente</th><th>Trabajo con caseteros</th>
+            <th>Trabajo en equipo</th><th>Iniciativa</th><th>Promedio</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= REGLAS ================= -->
+    <section class="hoja" id="hoja-reglas">
+      <h2>Crecimiento de la empresa</h2>
+      <p class="ayuda">
+        Es el mismo puntaje para los cuatro. Cumplir la meta paga el 100% del indicador;
+        llegar al 75% paga 0,75; al 50% paga la mitad; bajo eso no paga.
+      </p>
+      <table class="kpi" style="max-width:620px;">
+        <tbody id="tCrecimiento"></tbody>
+      </table>
+
+      <h2>Pesos de cada indicador</h2>
+      <table class="kpi" style="max-width:480px;">
+        <tbody id="tPesos"></tbody>
+      </table>
+
+      <h2>Cortes</h2>
+      <table class="kpi" style="max-width:620px;">
+        <tbody id="tCortes"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script type="module">
+    const { V } = await import('./version.js?t=' + Date.now());
+    const { sb } = await import(`./supabaseClient.js?v=${V}`);
+    const { requireAdmin } = await import(`./auth.js?v=${V}`);
+    const { renderTopbar } = await import(`./nav.js?v=${V}`);
+    const { escapeHtml, aviso, supervisorClase } = await import(`./helpers.js?v=${V}`);
+    const profile = await requireAdmin('mi-semana.html', 'login.html');
+    if (!profile) throw new Error('no-admin');
+    renderTopbar(profile);
+
+    const MESES = ['enero','febrero','marzo','abril','mayo','junio',
+                   'julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+    // ---------- estado ----------
+    let reglas = {};          // clave -> valor
+    let etiquetas = {};       // clave -> etiqueta
+    let supervisores = [];
+    let anio = new Date().getFullYear();
+    let semestre = new Date().getMonth() < 6 ? 1 : 2;
+    let semestreFila = null;  // la fila de kpi_semestres del período
+    let campos = [];          // campos activos con su supervisor
+    let datosCampos = {};     // campo_id -> {medibles, hechas, hechas_campo, origen}
+    let meses = {};           // `${mes}|${sup}` -> {dias_reporte, excesos, choques, camioneta_limpia}
+    let evals = {};           // sup -> {planificacion, ...}
+
+    const n = (x) => (x === null || x === undefined || x === '' ? null : Number(x));
+    const pct = (x) => (x === null ? '—' : (x * 100).toFixed(0) + '%');
+
+    // ================= CARGA =================
+    async function cargarFijos() {
+      const [r1, r2] = await Promise.all([
+        sb.from('kpi_reglas').select('clave, valor, etiqueta, orden').order('orden'),
+        sb.from('profiles').select('id, nombre_completo')
+          .eq('activo', true).eq('rol', 'supervisor').order('nombre_completo'),
+      ]);
+      if (r1.error) { aviso('error', faltaTabla(r1.error)); return false; }
+      for (const r of r1.data || []) { reglas[r.clave] = Number(r.valor); etiquetas[r.clave] = r.etiqueta; }
+      supervisores = r2.data || [];
+      return true;
+    }
+
+    function faltaTabla(error) {
+      if (/relation .* does not exist|schema cache/i.test(error.message || '')) {
+        return 'Todavía no están creadas las tablas del bono en Supabase. ' +
+               'Hay que correr una vez el archivo kpis-tablas.sql en el SQL Editor.';
+      }
+      return 'No se pudieron cargar las reglas: ' + error.message;
+    }
+
+    async function cargarPeriodos() {
+      const { data } = await sb.from('kpi_semestres').select('anio, semestre').order('anio').order('semestre');
+      const sel = document.getElementById('fPeriodo');
+      const hay = data && data.length ? data : [{ anio, semestre }];
+      sel.innerHTML = hay.map((p) =>
+        `<option value="${p.anio}-${p.semestre}">${p.semestre === 1 ? '1er' : '2do'} semestre ${p.anio}</option>`).join('');
+      const quiero = `${anio}-${semestre}`;
+      sel.value = [...sel.options].some((o) => o.value === quiero) ? quiero : sel.options[0].value;
+      [anio, semestre] = sel.value.split('-').map(Number);
+    }
+
+    async function cargarPeriodo() {
+      const mesesDelSem = semestre === 1 ? [1,2,3,4,5,6] : [7,8,9,10,11,12];
+      const [sem, cps, dc, ms, ev] = await Promise.all([
+        sb.from('kpi_semestres').select('*').eq('anio', anio).eq('semestre', semestre).maybeSingle(),
+        sb.from('campos').select('id, nombre, cliente, supervisor_habitual_id')
+          .eq('activo', true).order('nombre'),
+        sb.from('kpi_campos').select('*').eq('anio', anio).eq('semestre', semestre),
+        sb.from('kpi_meses').select('*').eq('anio', anio).in('mes', mesesDelSem),
+        sb.from('kpi_evaluaciones').select('*').eq('anio', anio).eq('semestre', semestre),
+      ]);
+
+      semestreFila = sem.data || null;
+      if (!semestreFila) {
+        const nuevo = await sb.from('kpi_semestres')
+          .insert({ anio, semestre, meta_ha: null }).select().maybeSingle();
+        semestreFila = nuevo.data || { anio, semestre };
+      }
+
+      campos = cps.data || [];
+      datosCampos = {};
+      for (const d of dc.data || []) datosCampos[d.campo_id] = d;
+      meses = {};
+      for (const m of ms.data || []) meses[`${m.mes}|${m.supervisor_id}`] = m;
+      evals = {};
+      for (const e of ev.data || []) evals[e.supervisor_id] = e;
+    }
+
+    // ================= CÁLCULO =================
+    // Un campo cumple si se midió lo suficiente Y lo midió mayormente el casetero.
+    function cumpleCampo(d) {
+      if (!d) return null;
+      const medibles = n(d.medibles), hechas = n(d.hechas), porCampo = n(d.hechas_campo);
+      if (medibles === null || hechas === null || porCampo === null || medibles === 0) return null;
+      const medido = hechas / medibles;
+      const delCampo = hechas === 0 ? 0 : porCampo / hechas;
+      return medido >= reglas.min_medido && delCampo >= reglas.min_del_campo;
+    }
+
+    function puntajeDashboard(supId) {
+      let si = 0, no = 0;
+      for (const c of campos) {
+        if (c.supervisor_habitual_id !== supId) continue;
+        const r = cumpleCampo(datosCampos[c.id]);
+        if (r === true) si++; else if (r === false) no++;
+      }
+      return si + no === 0 ? null : si / (si + no);
+    }
+
+    function mesesDe(supId) {
+      const lista = (semestre === 1 ? [1,2,3,4,5,6] : [7,8,9,10,11,12])
+        .map((m) => meses[`${m}|${supId}`]).filter(Boolean);
+      return lista;
+    }
+
+    function puntajeReportes(supId) {
+      const dias = mesesDe(supId).map((m) => n(m.dias_reporte)).filter((x) => x !== null);
+      if (!dias.length) return null;
+      const prom = dias.reduce((a, b) => a + b, 0) / dias.length;
+      if (prom <= reglas.reportes_al_dia) return 1;
+      if (prom <  reglas.reportes_tope)   return 0.5;
+      return 0;
+    }
+
+    function avanceCrecimiento() {
+      const ini = n(semestreFila?.ha_inicio), act = n(semestreFila?.ha_actual), meta = n(semestreFila?.meta_ha);
+      if (ini === null || act === null || !meta) return null;
+      return (act - ini) / meta;
+    }
+
+    function puntajeCrecimiento() {
+      const a = avanceCrecimiento();
+      if (a === null) return null;
+      if (a >= 1)    return 1;
+      if (a >= 0.75) return 0.75;
+      if (a >= 0.5)  return 0.5;
+      return 0;
+    }
+
+    function puntajeCamioneta(supId) {
+      const ms = mesesDe(supId);
+      const conDatos = ms.filter((m) => n(m.excesos) !== null);
+      if (!conDatos.length) return null;
+      const peor = Math.max(...conDatos.map((m) => n(m.excesos)));
+      if (peor >= reglas.excesos_anulan) return 0;
+      const choques = ms.reduce((a, m) => a + (n(m.choques) || 0), 0);
+      const sucia = ms.some((m) => m.camioneta_limpia === false);
+      return Math.max(0, 1 - 0.5 * choques - (sucia ? 0.5 : 0));
+    }
+
+    const CAMPOS_EVAL = ['planificacion','calidad_reportes','relacion_cliente',
+                         'trabajo_caseteros','trabajo_equipo','iniciativa'];
+
+    function promedioEval(supId) {
+      const e = evals[supId];
+      if (!e) return null;
+      const notas = CAMPOS_EVAL.map((k) => n(e[k]));
+      if (notas.some((x) => x === null)) return null;
+      return Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 10) / 10;
+    }
+
+    function puntajeDesempeno(supId) {
+      const p = promedioEval(supId);
+      if (p === null) return null;
+      if (p >= 4) return 1;
+      if (p >= 3) return 0.5;
+      return 0;
+    }
+
+    function puntajes(supId) {
+      return {
+        dashboard:   puntajeDashboard(supId),
+        reportes:    puntajeReportes(supId),
+        crecimiento: puntajeCrecimiento(),
+        camioneta:   puntajeCamioneta(supId),
+        desempeno:   puntajeDesempeno(supId),
+      };
+    }
+
+    function bonoDe(p) {
+      const partes = [
+        [p.dashboard,   reglas.peso_dashboard],
+        [p.reportes,    reglas.peso_reportes],
+        [p.crecimiento, reglas.peso_crecimiento],
+        [p.camioneta,   reglas.peso_camioneta],
+        [p.desempeno,   reglas.peso_desempeno],
+      ];
+      if (partes.every(([v]) => v === null)) return null;
+      return partes.reduce((a, [v, w]) => a + (v || 0) * w, 0);
+    }
+
+    // ================= PINTAR =================
+    function clasePuntaje(v) {
+      if (v === null) return 'p-sin';
+      if (v >= 1) return 'p-1';
+      if (v > 0)  return 'p-med';
+      return 'p-0';
+    }
+    const celdaP = (v) =>
+      `<td class="puntaje ${clasePuntaje(v)}">${v === null ? 'falta' : pct(v)}</td>`;
+
+    function pintarResumen() {
+      const tb = document.querySelector('#tResumen tbody');
+      tb.innerHTML = supervisores.map((s) => {
+        const p = puntajes(s.id);
+        const b = bonoDe(p);
+        const completos = Object.values(p).filter((x) => x !== null).length;
+        return `<tr>
+          <td><span class="badge badge-${supervisorClase(s.nombre_completo)}">${escapeHtml(s.nombre_completo)}</span></td>
+          ${celdaP(p.dashboard)}${celdaP(p.reportes)}${celdaP(p.crecimiento)}
+          ${celdaP(p.camioneta)}${celdaP(p.desempeno)}
+          <td class="puntaje">${b === null ? '—' : pct(b)}</td>
+          <td><div class="barra"><span style="width:${b === null ? 0 : Math.round(b * 100)}%"></span></div></td>
+          <td class="${completos === 5 ? '' : 'p-sin'}">${completos === 5 ? 'Completo' : `Faltan ${5 - completos}`}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('ayudaResumen').textContent =
+        `Pesos: dashboard ${pct(reglas.peso_dashboard)}, reportes ${pct(reglas.peso_reportes)}, ` +
+        `crecimiento ${pct(reglas.peso_crecimiento)}, camioneta ${pct(reglas.peso_camioneta)}, ` +
+        `desempeño ${pct(reglas.peso_desempeno)}. El bono es el porcentaje del sueldo que se paga ` +
+        `${semestre === 1 ? 'en julio' : 'en diciembre'}.`;
+
+      const falt = supervisores.map((s) => {
+        const p = puntajes(s.id);
+        const faltan = [];
+        if (p.dashboard   === null) faltan.push('las mediciones de sus campos');
+        if (p.reportes    === null) faltan.push('los días de reporte del mes a mes');
+        if (p.crecimiento === null) faltan.push('las hectáreas de la empresa, en Reglas');
+        if (p.camioneta   === null) faltan.push('los excesos de velocidad del mes a mes');
+        if (p.desempeno   === null) faltan.push('las seis notas de la evaluación');
+        if (!faltan.length) return '';
+        return `<p class="ayuda" style="margin:4px 0;"><b>${escapeHtml(s.nombre_completo)}:</b> falta ${faltan.join('; ')}.</p>`;
+      }).join('');
+      document.getElementById('faltantes').innerHTML =
+        falt || '<p class="ayuda" style="margin:4px 0;">Está todo cargado.</p>';
+    }
+
+    function nombreSup(id) {
+      return supervisores.find((s) => s.id === id)?.nombre_completo || '—';
+    }
+
+    function pintarCampos() {
+      document.getElementById('rMedido').textContent = pct(reglas.min_medido);
+      document.getElementById('rCampo').textContent  = pct(reglas.min_del_campo);
+      const filtro = document.getElementById('buscarCampo').value.trim().toLowerCase();
+      const tb = document.querySelector('#tCampos tbody');
+      const visibles = campos.filter((c) => {
+        if (!filtro) return true;
+        return (c.nombre || '').toLowerCase().includes(filtro)
+            || (c.cliente || '').toLowerCase().includes(filtro)
+            || nombreSup(c.supervisor_habitual_id).toLowerCase().includes(filtro);
+      });
+      tb.innerHTML = visibles.map((c) => {
+        const d = datosCampos[c.id] || {};
+        const medibles = n(d.medibles), hechas = n(d.hechas), porCampo = n(d.hechas_campo);
+        const medido   = (medibles && hechas !== null) ? hechas / medibles : null;
+        const delCampo = (hechas !== null && porCampo !== null) ? (hechas === 0 ? 0 : porCampo / hechas) : null;
+        const cumple = cumpleCampo(d);
+        return `<tr data-campo="${c.id}">
+          <td title="${escapeHtml(c.cliente || '')}">${escapeHtml(c.nombre)}</td>
+          <td>${escapeHtml(nombreSup(c.supervisor_habitual_id))}</td>
+          <td class="num se-llena"><input type="number" min="0" step="1" data-col="medibles"     value="${medibles ?? ''}" /></td>
+          <td class="num se-llena"><input type="number" min="0" step="1" data-col="hechas"       value="${hechas ?? ''}" /></td>
+          <td class="num se-llena"><input type="number" min="0" step="1" data-col="hechas_campo" value="${porCampo ?? ''}" /></td>
+          <td>${pct(medido)}</td>
+          <td>${pct(delCampo)}</td>
+          <td class="puntaje ${cumple === null ? 'p-sin' : (cumple ? 'p-1' : 'p-0')}">${cumple === null ? '—' : (cumple ? 'Sí' : 'No')}</td>
+          <td class="p-sin">${escapeHtml(d.origen || '')}</td>
+        </tr>`;
+      }).join('');
+      const sinSup = campos.filter((c) => !c.supervisor_habitual_id).length;
+      document.getElementById('sinCampos').textContent = sinSup
+        ? `${sinSup} campo(s) sin supervisor a cargo no entran en el cálculo de nadie.` : '';
+    }
+
+    function pintarMeses() {
+      document.getElementById('rExcesos').textContent = reglas.excesos_anulan;
+      const lista = semestre === 1 ? [1,2,3,4,5,6] : [7,8,9,10,11,12];
+      const tb = document.querySelector('#tMeses tbody');
+      let html = '';
+      for (const m of lista) {
+        html += `<tr class="mes-grupo"><td colspan="6">${MESES[m - 1][0].toUpperCase() + MESES[m - 1].slice(1)}</td></tr>`;
+        for (const s of supervisores) {
+          const d = meses[`${m}|${s.id}`] || {};
+          html += `<tr data-mes="${m}" data-sup="${s.id}">
+            <td class="p-sin">${MESES[m - 1]}</td>
+            <td>${escapeHtml(s.nombre_completo)}</td>
+            <td class="num se-llena"><input type="number" min="0" step="0.1" data-col="dias_reporte" value="${d.dias_reporte ?? ''}" /></td>
+            <td class="num se-llena"><input type="number" min="0" step="1"   data-col="excesos"      value="${d.excesos ?? ''}" /></td>
+            <td class="num se-llena"><input type="number" min="0" step="1"   data-col="choques"      value="${d.choques ?? ''}" /></td>
+            <td class="se-llena"><select data-col="camioneta_limpia">
+              <option value=""   ${d.camioneta_limpia === null || d.camioneta_limpia === undefined ? 'selected' : ''}>—</option>
+              <option value="si" ${d.camioneta_limpia === true  ? 'selected' : ''}>Sí</option>
+              <option value="no" ${d.camioneta_limpia === false ? 'selected' : ''}>No</option>
+            </select></td>
+          </tr>`;
+        }
+      }
+      tb.innerHTML = html;
+    }
+
+    function pintarEval() {
+      const tb = document.querySelector('#tEval tbody');
+      tb.innerHTML = supervisores.map((s) => {
+        const e = evals[s.id] || {};
+        const prom = promedioEval(s.id);
+        const notas = CAMPOS_EVAL.map((k) =>
+          `<td class="num se-llena"><input type="number" min="1" max="5" step="0.5" data-col="${k}" value="${e[k] ?? ''}" /></td>`).join('');
+        return `<tr data-sup="${s.id}">
+          <td>${escapeHtml(s.nombre_completo)}</td>${notas}
+          <td class="puntaje ${prom === null ? 'p-sin' : (prom >= 4 ? 'p-1' : prom >= 3 ? 'p-med' : 'p-0')}">${prom ?? '—'}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function pintarReglas() {
+      const s = semestreFila || {};
+      const avance = avanceCrecimiento();
+      document.getElementById('tCrecimiento').innerHTML = `
+        <tr data-sem="1"><td>Hectáreas al empezar el semestre</td>
+          <td class="num se-llena" style="width:150px;"><input type="number" step="0.1" data-col="ha_inicio" value="${s.ha_inicio ?? ''}" /></td>
+          <td class="p-sin" style="width:220px;"></td></tr>
+        <tr data-sem="1"><td>Hectáreas hoy</td>
+          <td class="num se-llena"><input type="number" step="0.1" data-col="ha_actual" value="${s.ha_actual ?? ''}" /></td>
+          <td class="p-sin"></td></tr>
+        <tr data-sem="1"><td>Meta de crecimiento (ha)</td>
+          <td class="num se-llena"><input type="number" step="1" data-col="meta_ha" value="${s.meta_ha ?? ''}" /></td>
+          <td class="p-sin"></td></tr>
+        <tr class="total-fila"><td>Avance</td>
+          <td class="puntaje ${clasePuntaje(puntajeCrecimiento())}">${pct(avance)}</td>
+          <td class="p-sin">paga ${pct(puntajeCrecimiento())} del indicador</td></tr>`;
+
+      const pesos = ['peso_dashboard','peso_reportes','peso_crecimiento','peso_camioneta','peso_desempeno'];
+      const suma = pesos.reduce((a, k) => a + (reglas[k] || 0), 0);
+      document.getElementById('tPesos').innerHTML = pesos.map((k) => `
+        <tr data-regla="${k}"><td>${escapeHtml(etiquetas[k] || k)}</td>
+          <td class="num se-llena" style="width:120px;"><input type="number" min="0" max="100" step="1" data-col="pct" value="${Math.round(reglas[k] * 100)}" /></td>
+          <td class="p-sin" style="width:40px;">%</td></tr>`).join('') +
+        `<tr class="total-fila"><td>Total</td>
+           <td class="puntaje ${Math.abs(suma - 1) < 0.001 ? 'p-1' : 'p-0'}">${pct(suma)}</td>
+           <td class="p-sin">${Math.abs(suma - 1) < 0.001 ? '' : 'tiene que dar 100%'}</td></tr>`;
+
+      const cortes = [
+        ['min_medido',      'pct',  '%'],
+        ['min_del_campo',   'pct',  '%'],
+        ['reportes_al_dia', 'num',  'días'],
+        ['reportes_tope',   'num',  'días'],
+        ['excesos_anulan',  'num',  'excesos'],
+      ];
+      document.getElementById('tCortes').innerHTML = cortes.map(([k, tipo, unidad]) => `
+        <tr data-regla="${k}"><td>${escapeHtml(etiquetas[k] || k)}</td>
+          <td class="num se-llena" style="width:120px;">
+            <input type="number" min="0" step="${tipo === 'pct' ? 1 : 0.5}" data-col="${tipo}"
+                   value="${tipo === 'pct' ? Math.round(reglas[k] * 100) : reglas[k]}" /></td>
+          <td class="p-sin" style="width:80px;">${unidad}</td></tr>`).join('');
+    }
+
+    function pintarTodo() {
+      pintarResumen(); pintarCampos(); pintarMeses(); pintarEval(); pintarReglas();
+    }
+
+    // ================= GUARDAR =================
+    let guardando = false;
+    async function guardar(tabla, llave, cambio, dondeAvisar) {
+      if (guardando) return;
+      guardando = true;
+      const { error } = await sb.from(tabla).upsert({ ...llave, ...cambio }, { onConflict: Object.keys(llave).join(',') });
+      guardando = false;
+      if (error) { aviso('error', 'No se pudo guardar: ' + error.message); return false; }
+      marcarGuardado(dondeAvisar);
+      return true;
+    }
+
+    let tmpAviso;
+    function marcarGuardado(celda) {
+      const m = document.getElementById('msg');
+      m.innerHTML = '<span class="guardado">Guardado</span>';
+      clearTimeout(tmpAviso);
+      tmpAviso = setTimeout(() => { m.innerHTML = ''; }, 2000);
+      if (celda) { celda.style.outline = '2px solid #2e7d32'; setTimeout(() => { celda.style.outline = ''; }, 700); }
+    }
+
+    // --- campos ---
+    document.querySelector('#tCampos tbody').addEventListener('change', async (ev) => {
+      const inp = ev.target.closest('input[data-col]'); if (!inp) return;
+      const fila = inp.closest('tr'); const campoId = fila.dataset.campo;
+      const actual = datosCampos[campoId] || {};
+      const valor = inp.value === '' ? null : Number(inp.value);
+      const cambio = { [inp.dataset.col]: valor, origen: 'corregido a mano', actualizado: new Date().toISOString() };
+      const sup = campos.find((c) => c.id === campoId)?.supervisor_habitual_id || null;
+      const ok = await guardar('kpi_campos', { anio, semestre, campo_id: campoId },
+                               { ...cambio, supervisor_id: sup }, inp);
+      if (ok) { datosCampos[campoId] = { ...actual, ...cambio, campo_id: campoId }; pintarCampos(); pintarResumen(); }
+    });
+    document.getElementById('buscarCampo').addEventListener('input', pintarCampos);
+
+    // --- mes a mes ---
+    document.querySelector('#tMeses tbody').addEventListener('change', async (ev) => {
+      const inp = ev.target.closest('[data-col]'); if (!inp) return;
+      const fila = inp.closest('tr');
+      const mes = Number(fila.dataset.mes), sup = fila.dataset.sup;
+      const col = inp.dataset.col;
+      let valor;
+      if (col === 'camioneta_limpia') valor = inp.value === '' ? null : inp.value === 'si';
+      else valor = inp.value === '' ? null : Number(inp.value);
+      const ok = await guardar('kpi_meses', { anio, mes, supervisor_id: sup }, { [col]: valor }, inp);
+      if (ok) {
+        meses[`${mes}|${sup}`] = { ...(meses[`${mes}|${sup}`] || {}), mes, supervisor_id: sup, [col]: valor };
+        pintarResumen();
+      }
+    });
+
+    // --- evaluación ---
+    document.querySelector('#tEval tbody').addEventListener('change', async (ev) => {
+      const inp = ev.target.closest('input[data-col]'); if (!inp) return;
+      const sup = inp.closest('tr').dataset.sup;
+      const valor = inp.value === '' ? null : Number(inp.value);
+      const ok = await guardar('kpi_evaluaciones', { anio, semestre, supervisor_id: sup },
+                               { [inp.dataset.col]: valor }, inp);
+      if (ok) {
+        evals[sup] = { ...(evals[sup] || {}), supervisor_id: sup, [inp.dataset.col]: valor };
+        pintarEval(); pintarResumen();
+      }
+    });
+
+    // --- reglas ---
+    document.getElementById('tCrecimiento').addEventListener('change', async (ev) => {
+      const inp = ev.target.closest('input[data-col]'); if (!inp) return;
+      const valor = inp.value === '' ? null : Number(inp.value);
+      const ok = await guardar('kpi_semestres', { anio, semestre }, { [inp.dataset.col]: valor }, inp);
+      if (ok) { semestreFila = { ...semestreFila, [inp.dataset.col]: valor }; pintarReglas(); pintarResumen(); }
+    });
+
+    async function cambiarRegla(ev) {
+      const inp = ev.target.closest('input[data-col]'); if (!inp) return;
+      const clave = inp.closest('tr').dataset.regla;
+      const valor = inp.dataset.col === 'pct' ? Number(inp.value) / 100 : Number(inp.value);
+      const { error } = await sb.from('kpi_reglas').update({ valor }).eq('clave', clave);
+      if (error) { aviso('error', 'No se pudo guardar: ' + error.message); return; }
+      reglas[clave] = valor;
+      marcarGuardado(inp);
+      pintarTodo();
+    }
+    document.getElementById('tPesos').addEventListener('change', cambiarRegla);
+    document.getElementById('tCortes').addEventListener('change', cambiarRegla);
+
+    // ================= PESTAÑAS Y PERÍODO =================
+    document.getElementById('pestanas').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-hoja]'); if (!b) return;
+      for (const x of document.querySelectorAll('#pestanas button')) x.classList.toggle('activa', x === b);
+      for (const h of document.querySelectorAll('.hoja')) h.classList.toggle('activa', h.id === 'hoja-' + b.dataset.hoja);
+    });
+
+    document.getElementById('fPeriodo').addEventListener('change', async (ev) => {
+      [anio, semestre] = ev.target.value.split('-').map(Number);
+      await cargarPeriodo();
+      pintarTodo();
+    });
+
+    document.getElementById('btnNuevoAnio').addEventListener('click', async () => {
+      const { data } = await sb.from('kpi_semestres').select('anio').order('anio', { ascending: false }).limit(1);
+      const sig = (data?.[0]?.anio || new Date().getFullYear()) + 1;
+      const { error } = await sb.from('kpi_semestres')
+        .insert([{ anio: sig, semestre: 1 }, { anio: sig, semestre: 2 }]);
+      if (error) { aviso('error', 'No se pudo agregar el año: ' + error.message); return; }
+      anio = sig; semestre = 1;
+      await cargarPeriodos(); await cargarPeriodo(); pintarTodo();
+      aviso('ok', `Listo, ya puedes cargar ${sig}.`);
+    });
+
+    // ================= ARRANQUE =================
+    if (await cargarFijos()) {
+      document.getElementById('subtitle').textContent =
+        'Se calcula solo con lo que cargues en las pestañas. Las celdas amarillas son las que se llenan.';
+      await cargarPeriodos();
+      await cargarPeriodo();
+      pintarTodo();
+    }
+  </script>
+</body>
+</html>

@@ -37,6 +37,12 @@ const SECCIONES = [
       { href: 'dashboard.html', texto: 'Resumen del mes', soloAdmin: true },
     ],
   },
+  {
+    id: 'bonos',
+    titulo: 'Bonos',
+    soloAdmin: true,
+    paginas: [{ href: 'bonos.html', texto: 'Bono de supervisores' }],
+  },
 ];
 
 function paginaActual() {
